@@ -6,7 +6,6 @@
 //! spaceknife-cli run <command sequence>                                          SpaceSniffer-style commands
 //! spaceknife-cli snapshot list | show <file>                                     saved snapshots
 //! spaceknife-cli serve [--token-stdin] [--port N] …                             the WebSocket backend for a UI
-//! spaceknife-cli mcp                                                            MCP stdio server (read + basket staging only)
 //! spaceknife-cli headless [--listen <address>] [--yes] [--tls-cert F --tls-key F] [--ui DIR]
 //! spaceknife-cli … --headless … | … --listen <address> …                        0.3.4's app's form of it
 //! spaceknife-cli helper …                                                        the elevated scan helper
@@ -18,7 +17,6 @@
 //! ([`rich`]).
 
 pub mod headless;
-pub mod mcp;
 pub mod rich;
 pub mod run;
 pub mod scan;
@@ -68,8 +66,6 @@ pub enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 0..)]
         args: Vec<OsString>,
     },
-    /// MCP stdio server: expose scan analysis tools to AI clients (only basket staging is writable).
-    Mcp,
     /// Print the backend and protocol versions.
     Version,
 }
@@ -141,7 +137,6 @@ fn dispatch(cli: Cli) -> i32 {
         Command::Snapshot(SnapshotCommand::List) => scan::snapshot_list(),
         Command::Snapshot(SnapshotCommand::Show(a)) => scan::snapshot_show(&a.file, a.top, a.depth),
         Command::Serve(a) => serve::serve(a),
-        Command::Mcp => mcp::serve(),
         Command::Headless { args } => {
             let mut argv: Vec<OsString> = vec!["spaceknife-cli".into(), "headless".into()];
             argv.extend(args);

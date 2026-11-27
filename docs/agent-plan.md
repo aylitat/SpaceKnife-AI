@@ -7,10 +7,7 @@
 
 让 AI 客户端读懂磁盘扫描结果，**提出预删除内容方案清单，并附上原因与类别**，且只能把内容放入「删除篮」（待删除区），**没有删除执行权限**。
 
-两条入口共用同一套工具层与权限白名单：
-
-1. **应用内 Agent**：用户在「设置 › Agent」填自己的 LLM API（endpoint / key / model），在 Agent 面板对话，AI 直接操作软件。
-2. **MCP stdio**：`spaceknife-cli mcp` 暴露同一工具注册表给外部 MCP 客户端。
+**只在软件内实现**：用户在「设置 › Agent」填自己的 LLM API（endpoint / key / model），在软件内的 Agent 面板对话，AI 直接操作软件。不提供 MCP 或任何外部进程入口。
 
 ## 2. 权限模型（三层）
 
@@ -25,20 +22,19 @@
 ## 3. 架构
 
 ```
-用户填写 API(endpoint/key/model) ──> Settings › Agent（密钥单独私有文件）
+用户填写 API(endpoint/key/model) ──> 设置 › Agent（密钥单独私有文件）
                                           │
-        ┌─────────────────────────────────┴──────────────────────────────┐
-        │ 应用内 Agent 面板                    MCP stdio（外部 AI 客户端） │
-        │ agent.ask 协议 + agent.chunk 事件    spaceknife-cli mcp          │
-        └──────────────┬──────────────────────────────┬───────────────────┘
-                       └──────────> 共享 Agent 工具层 <──┘
-                                   crates/sk-core/src/agent/
-        ┌──────────────────────────────┼──────────────────────────────┐
-   snapshot::load_with         filter engine / insights::match_node   Basket::add
-   class_index / TagStore::of  export                                  （唯一写）
-        └──────────────────────────────┴──────────────────────────────┘
-                                  ↓
-                        .sks 快照 / 删除篮（只读来源）
+                            软件内 Agent 面板（AI 助手标签页）
+                            agent.ask 请求 + agent.chunk 事件
+                                          │
+                                          ↓
+                              Agent 工具层 crates/sk-core/src/agent/
+                       ┌────────────────────┼────────────────────┐
+                  snapshot::load_with  filter/insights/class   Basket::add
+                  TagStore::of         （理由与类别的来源）      （唯一写）
+                       └────────────────────┼────────────────────┘
+                                          ↓
+                        .sks 快照 / 删除篮（应用内共享实例）
 ```
 
 ## 4. 共享工具层（8 个工具）
@@ -97,8 +93,6 @@
 - `store.ts:44` 的 `TabKind` 加 `"agent"`；`actions.ts` 加 `openAgentTab()`（仿 `openMachineTab` `:613-618`）；`TitleBar.vue:100-143` 加入口；`AppShell.vue:50-54` 加 `<AgentPage>`；消息状态放新 `state/agent.ts`。
 - 展示：提案列表按类别分组，每条显示路径/大小/原因/置信度/「已入篮」标记；底部汇总「已暂存 N 项、可释放 X」，并提示**删除需用户自行在删除篮执行**。
 
-**MCP 入口**：`crates/sk-server/src/cli/mcp/transport.rs`（JSON-RPC 握手）+ `tools.rs`（把同一工具注册表映射成 MCP tools）。权限与面板完全一致。
-
 **i18n**：设置名/描述进 `crates/sk-core/locales/en/settings.json`；页名/页注进 `apps/desktop/app/locales/en/pages.json`；面板文案新建 `apps/desktop/app/locales/en/agent.json`（`import.meta.glob` 自动合并）；补 `tools/i18n_check.mjs` 检查。
 
 ## 7. 安全要点
@@ -137,12 +131,7 @@
   - 因协议生成物尚未重生成，`state/agent.ts` 用显式类型转换调用 `agent.ask` / `agent.chunk`；生成物更新后可换成 `Methods` 强类型。
   - 已知边界（后续节点补）：① `SettingControl.vue` 的文本框 `maxlength=64` 对很长的 endpoint 不够，未改（避免影响其它设置）；② 未做专用密钥输入组件，密钥仍由节点 3 的私有文件接口管理，设置页只暴露 enabled/endpoint/model/permission。
   - 验证方式（由用户执行）：重生成协议 TS 后 `pnpm -C apps/desktop typecheck`，以及 `node tools/i18n_check.mjs --area all`。
-- [x] **节点 5**：MCP stdio 入口 —— `crates/sk-server/src/cli/mcp.rs`（单文件实现 transport + tools），映射同一工具注册表，权限同面板。
-
-  - 已落地：`spaceknife-cli mcp`，stdin 一行一条 JSON-RPC，stdout 只写 JSON-RPC；支持 `initialize`（MCP 2024-11-05 tools 子集）、`ping`、`tools/list`、`tools/call`、`notifications/initialized`；工具错误以 `isError` 结果返回。
-  - 共用 `sk_core::agent` 的工具注册表与白名单：8 个工具，唯一写操作 `basket_add`，没有 `basket.execute`。
-  - 已知边界（后续节点补）：MCP server 是独立进程，其删除篮是进程内实例，**不会出现在正在运行的应用窗口的删除篮里**；若需要共享，节点 6 可改为经 WebSocket 连到 `spaceknife-cli serve` 再调 `basket.add`。
-  - 验证方式（由用户执行）：`cargo check -p sk-server`，然后用 MCP 客户端连接 `spaceknife-cli mcp` 发 `tools/list`。
+- [x] **节点 5（已取消）**：原为 MCP stdio 入口。用户明确要求只在软件内实现 Agent，已删除 `crates/sk-server/src/cli/mcp.rs` 及其 CLI 注册，不保留任何外部进程入口。
 - [ ] **节点 6（Phase 2）**：SSE 流式、提案导出报告、`basket_view`、基于 W6 快照对比的「增长项」提案。
 
 ## 9. 验收
@@ -153,5 +142,4 @@ AI 能回答「这块盘能清理什么、为什么、属于哪类」，并把�
 
 1. 默认入篮策略：`cleanup=Safe` 自动入篮、`Review/Keep` 只列理由 —— 可接受？
 2. 标签权限：按「AI 只有入篮权限」，AI 不写标签（`view.tag`），标签只作读取输入 —— 是否要放开？
-3. 两入口关系：MCP stdio 是否也获得 `basket_add`（当前按与应用内 Agent 完全同权设计）？
 4. LLM 协议：按 OpenAI 兼容 `/chat/completions`（tools function calling）实现即可？
