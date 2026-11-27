@@ -4,6 +4,7 @@
 //! 工具注册表只有 8 个工具，其中唯一的写操作是 `basket_add`，删除执行类方法根本不注册。
 
 pub mod credentials;
+pub mod export;
 pub mod llm;
 pub mod ops;
 pub mod tools;

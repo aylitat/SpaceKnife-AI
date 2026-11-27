@@ -95,6 +95,17 @@ async function ask(text: string, scanId?: string, node?: number): Promise<void> 
   }
 }
 
+/** 把当前提案导出成 CSV / JSON / HTML 文件（返回写入字节数）。 */
+async function exportReport(format: string, path: string): Promise<number> {
+  const call = client().call as unknown as (m: string, p: unknown) => Promise<{ bytes: number }>;
+  const r = await call("agent.export", {
+    proposals: proposals.value,
+    format,
+    path,
+  });
+  return r.bytes;
+}
+
 /** 取消正在进行的提问。 */
 function cancel(): void {
   if (!busy.value) return;
@@ -123,4 +134,5 @@ export const agent = {
   ask,
   cancel,
   clear,
+  exportReport,
 };

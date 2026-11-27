@@ -10,9 +10,10 @@ use serde_json::{json, Value};
 use sk_core::agent::{self, AgentContext};
 use sk_protocol::EmptyResult;
 use sk_protocol::agent::{
-    AgentAskParams, AgentAskResult, AgentCancelParams, AgentChunkEvent, ProposalItem,
+    AgentAskParams, AgentAskResult, AgentCancelParams, AgentChunkEvent, AgentExportParams,
+    AgentExportResult, ProposalItem,
 };
-use sk_protocol::methods::{AgentAsk, AgentCancel, AgentChunk};
+use sk_protocol::methods::{AgentAsk, AgentCancel, AgentChunk, AgentExport};
 
 use crate::app::Server;
 use crate::rpc::{Call, Router, RpcError, RpcResult};
@@ -205,8 +206,22 @@ fn cancel(_call: Call, p: AgentCancelParams) -> RpcResult<EmptyResult> {
     Ok(EmptyResult {})
 }
 
+/// 把提案列表写成 CSV / JSON / HTML 报告（文件写入放阻塞线程）。
+fn export(_call: Call, p: AgentExportParams) -> RpcResult<AgentExportResult> {
+    let path = std::path::PathBuf::from(&p.path);
+    let bytes = agent::export::write_proposals(&p.proposals, &p.format, &path)
+        .map_err(|e| RpcError::internal(format!("导出失败: {e}")))?;
+    Ok(AgentExportResult {
+        path: p.path,
+        bytes: bytes as i64,
+    })
+}
+
 /// 注册方法。
 pub fn install(r: &mut Router, _t: &mut TopicRegistry) {
     r.add::<AgentAsk, _, _>(|call, p| async move { ask(call, p).await });
     r.add::<AgentCancel, _, _>(|call, p| async move { cancel(call, p) });
+    r.add::<AgentExport, _, _>(|call, p| async move {
+        crate::compute::blocking(move || export(call, p)).await?
+    });
 }

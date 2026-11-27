@@ -102,3 +102,31 @@ pub struct AgentChunkEvent {
     /// 是否结束。
     pub done: bool,
 }
+
+/// 导出提案报告：把前端已收集的提案写成 CSV / JSON 文件。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AgentExportParams {
+    /// 要导出的提案。
+    pub proposals: Vec<ProposalItem>,
+    /// 格式：`csv` 或 `json`。
+    pub format: String,
+    /// 目标文件路径（由前端的文件对话框选定）。
+    pub path: String,
+}
+
+impl Validate for AgentExportParams {
+    fn validate(&self) -> ValidationResult {
+        v::list_len("proposals", &self.proposals, 0, 100_000)?;
+        v::str_len("path", &self.path, 1, 4096)
+    }
+}
+
+/// 提案报告的导出结果。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentExportResult {
+    /// 实际写入的文件路径。
+    pub path: String,
+    /// 写入的字节数。
+    pub bytes: i64,
+}

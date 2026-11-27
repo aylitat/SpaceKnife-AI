@@ -123,9 +123,10 @@
 - [x] **6.2 真 SSE 流式**：把当前「一次性返回后分块推」改成 LLM 逐 token 边生成边推 `agent.chunk`，前端 `streaming` 实时显示。
   - 已落地：`agent/llm.rs` 抽出 `agent()` builder，新增 `turn_stream`（请求 `stream: true`，`BufReader::lines()` 解析 `data:` 事件，delta.content 累积回调，tool_calls 按 index 累积 id/name/arguments，遇 `[DONE]` 结束）；`turn` 保留为一次性路径。`handlers/agent.rs` 的 `run_agent` 改调 `turn_stream`，回调里广播 `done=false`，流结束后广播 `done=true`。前端 `state/agent.ts` 的 `streaming.value` 本就按累积文本覆盖，无需改。
   - 验证（由用户执行）：`cargo check -p sk-core -p sk-server`；对话时文本逐段出现，工具轮次结束后 `done=true`。
-- [ ] **6.3 提案导出报告**：把 `ProposalItem` 列表导出成 CSV / JSON / HTML。
-  - 复用 `sk-core/src/export/formats.rs` 或新增 `agent.export` 协议方法；前端 `AgentPage.vue` 加「导出提案」按钮。
-  - 验证：导出文件内容含路径、大小、类别、理由，且不含删除执行操作。
+- [x] **6.3 提案导出报告**：把 `ProposalItem` 列表导出成 CSV / JSON / HTML。
+  - 已落地：`sk-protocol/src/agent.rs` 加 `AgentExportParams`（proposals/format/path）+ `AgentExportResult`，`methods.rs` 加 `agent.export`；`sk-core/src/agent/export.rs` 实现 `write_proposals`（CSV 带 BOM/CRLF、JSON 数组、HTML 自包含报告，列专门针对提案：路径/大小/类别/标签/建议/理由/命令；不含删除执行信息）；`handlers/agent.rs` 注册 `agent.export`（写入放 `compute::blocking`）。前端 `state/agent.ts` 加 `exportReport`，`AgentPage.vue` 提案区加格式下拉 + 导出按钮，复用 `window.sk.dialog.saveFile` / `showItemInFolder`；`locales/en/agent.json` 补词条。
+  - 导出列与文件树导出（`CSV_COLUMNS` 12 列）分开，提案理由/类别专门成列。
+  - 验证（由用户执行）：`cargo check -p sk-core -p sk-protocol -p sk-server`；Agent 面板导出 HTML/CSV/JSON，检查内容含路径、大小、类别、理由，且不含删除执行操作。
 - [ ] **6.4 基于快照对比的「增长项」提案**：让 AI 用 W6 对比数据找出增长最多的项作为清理候选。
   - 依赖 `compare.*` 协议与 `sk-core` 对比模块；新增工具或复用 `inspect_node` 传对比节点。
   - 验证：对比两个快照后，AI 能列出增长项并给出理由，入篮仍走 `basket_add`。

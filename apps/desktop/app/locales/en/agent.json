@@ -15,5 +15,9 @@
  "AI 助手：分析扫描结果，把建议清理的内容放入删除篮": "AI Assistant: analyze scan results and stage suggested items in the delete basket",
  "填入你自己的模型 API；AI 只能查询扫描结果并把内容放入删除篮，不能执行删除": "Bring your own model API; the AI can only query scan results and stage items in the delete basket, never delete",
  "AI 助手未启用": "AI assistant is disabled",
- "未填写 API 密钥": "No API key configured"
+ "未填写 API 密钥": "No API key configured",
+ "导出清理提案": "Export cleanup proposals",
+ "导出提案": "Export proposals",
+ "导出格式": "Export format",
+ "已导出 {size}": "Exported {size}"
 }

@@ -280,6 +280,8 @@ methods! {
         "Ask the configured agent: it may query the scan and stage items in the delete basket, never delete.";
     AGENT_CANCEL / AgentCancel = "agent.cancel"(AgentCancelParams) -> EmptyResult;
         "Cancel a running agent request.";
+    AGENT_EXPORT / AgentExport = "agent.export"(AgentExportParams) -> AgentExportResult;
+        "Write the agent's cleanup proposals to a CSV or JSON file the user picked.";
     BASKET_LIST / BasketList = "basket.list"(Empty) -> BasketState;
         "The delete basket (held by the backend, W5).";
     BASKET_ADD / BasketAdd = "basket.add"(BasketAddParams) -> BasketAddResult;

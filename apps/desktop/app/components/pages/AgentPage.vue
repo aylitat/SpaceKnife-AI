@@ -4,13 +4,34 @@ import { computed, ref } from "vue";
 
 import { fmtSize } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { RpcError } from "@/protocol/rpc";
 import { openSettingsTab } from "@/state/actions";
 import { agent } from "@/state/agent";
-import { activeTab, useApp } from "@/state/store";
+import { activeTab, toast, useApp } from "@/state/store";
 
 const tab = useApp((s) => activeTab(s));
 const input = ref("");
 const scanId = computed(() => tab.value?.scanId);
+const exportFormat = ref("html");
+
+/** 把当前提案导出到用户选定的文件。 */
+async function exportProposals(): Promise<void> {
+  if (!agent.proposals.value.length) return;
+  const ext = exportFormat.value;
+  const path = await window.sk.dialog.saveFile({
+    title: t("导出清理提案"),
+    defaultName: `SpaceKnife-提案.${ext}`,
+    filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+  });
+  if (!path) return;
+  try {
+    const bytes = await agent.exportReport(ext, path);
+    toast(t("已导出 {size}", { size: fmtSize(bytes, true) }));
+    window.sk.shell.showItemInFolder(path);
+  } catch (err) {
+    toast(err instanceof RpcError ? err.message : String(err));
+  }
+}
 
 /** 发送问题，带上当前扫描作为上下文。 */
 function send(): void {
@@ -52,7 +73,17 @@ function tone(confidence: string): string {
     </div>
 
     <section v-if="agent.grouped.value.length" class="proposals">
-      <h2>{{ t("预删除方案") }}</h2>
+      <div class="proposals-head">
+        <h2>{{ t("预删除方案") }}</h2>
+        <div class="export">
+          <select v-model="exportFormat" :aria-label="t('导出格式')">
+            <option value="html">HTML</option>
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+          </select>
+          <button class="ghost" @click="exportProposals()">{{ t("导出提案") }}</button>
+        </div>
+      </div>
       <div v-for="group in agent.grouped.value" :key="group.name" class="group">
         <h3>{{ group.name }} <span class="count">{{ group.items.length }}</span></h3>
         <article v-for="p in group.items" :key="p.path" class="item">
@@ -101,7 +132,9 @@ function tone(confidence: string): string {
 .msg .text { white-space: pre-wrap; word-break: break-word; }
 .msg.user .text { background: var(--surface, rgba(128,128,128,.12)); border-radius: 6px; padding: 6px 10px; }
 .error { color: #e06c75; font-size: 13px; }
+.proposals-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .proposals h2 { font-size: 16px; margin: 0; }
+.export { display: flex; gap: 6px; align-items: center; }
 .group h3 { font-size: 14px; margin: 8px 0 4px; }
 .count { color: var(--text-muted, #888); font-weight: normal; }
 .item { border: 1px solid var(--border, rgba(128,128,128,.25)); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
