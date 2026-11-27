@@ -50,13 +50,15 @@ pub enum Tool {
     FindByPath,
     /// 节点详情：分类、标签、insights 理由。
     InspectNode,
+    /// 查看删除篮里已暂存的内容（只读）。
+    BasketView,
     /// 唯一的写操作：把节点放入删除篮。
     BasketAdd,
 }
 
 impl Tool {
     /// 注册表中的全部工具。
-    pub const ALL: [Tool; 8] = [
+    pub const ALL: [Tool; 9] = [
         Tool::ListSnapshots,
         Tool::OpenScan,
         Tool::ScanSummary,
@@ -64,6 +66,7 @@ impl Tool {
         Tool::FindFiles,
         Tool::FindByPath,
         Tool::InspectNode,
+        Tool::BasketView,
         Tool::BasketAdd,
     ];
 
@@ -77,6 +80,7 @@ impl Tool {
             Tool::FindFiles => "find_files",
             Tool::FindByPath => "find_by_path",
             Tool::InspectNode => "inspect_node",
+            Tool::BasketView => "basket_view",
             Tool::BasketAdd => "basket_add",
         }
     }
@@ -129,6 +133,11 @@ impl Tool {
                 "description": "查看节点的分类、标签与 insights 规则理由（title/reason/note/cleanup/command）；cleanup=safe 表示可安全删除，command 只展示不可执行。",
                 "parameters": {"type":"object","properties":{"scan_id":{"type":"string"},"node":{"type":"integer"},"path":{"type":"string"},"tags_file":{"type":"string","description":"可选的标签 json 路径，用于读取已有标签"}},"required":["scan_id"],"additionalProperties":false}
             }),
+            Tool::BasketView => json!({
+                "name": self.name(),
+                "description": "查看删除篮里已暂存的项（只读，不改变任何文件）：路径、大小、占用、状态与说明，以及可释放空间。用于避免重复入篮、回答篮里有什么。",
+                "parameters": {"type":"object","properties":{},"additionalProperties":false}
+            }),
             Tool::BasketAdd => json!({
                 "name": self.name(),
                 "description": "把节点放入删除篮（暂存，不删除任何文件）。受保护路径会被自动拒绝。这是 AI 唯一被允许的写操作。",
@@ -156,6 +165,7 @@ pub fn dispatch(ctx: &AgentContext, tool: Tool, args: &Value) -> ToolOutput {
         Tool::FindFiles => super::ops::find_files(ctx, args),
         Tool::FindByPath => super::ops::find_by_path(ctx, args),
         Tool::InspectNode => super::ops::inspect_node(ctx, args),
+        Tool::BasketView => super::ops::basket_view(ctx, args),
         Tool::BasketAdd => super::ops::basket_add(ctx, args),
     }
 }

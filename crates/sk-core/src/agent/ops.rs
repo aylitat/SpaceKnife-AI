@@ -231,6 +231,37 @@ pub fn inspect_node(ctx: &AgentContext, args: &Value) -> ToolOutput {
     Ok(info)
 }
 
+/// 查看删除篮里已暂存的项（只读，不改变任何文件）。
+pub fn basket_view(ctx: &AgentContext, _args: &Value) -> ToolOutput {
+    let basket = ctx.basket();
+    let items: Vec<Value> = basket
+        .items()
+        .iter()
+        .map(|i| {
+            json!({
+                "id": i.id,
+                "path": i.path,
+                "name": i.name,
+                "kind": format!("{:?}", i.kind).to_lowercase(),
+                "size": i.size,
+                "alloc": i.alloc,
+                "files": i.files,
+                "dirs": i.dirs,
+                "volume": i.volume,
+                "status": format!("{:?}", i.status).to_lowercase(),
+                "note": i.note,
+                "rev": i.rev,
+            })
+        })
+        .collect();
+    let freeable: i64 = basket.freeable().values().sum();
+    Ok(json!({
+        "count": items.len(),
+        "freeable": freeable,
+        "items": items,
+    }))
+}
+
 /// 唯一的写操作：把节点放入删除篮（不执行删除）。
 pub fn basket_add(ctx: &AgentContext, args: &Value) -> ToolOutput {
     let handle = scan(ctx, args)?;
