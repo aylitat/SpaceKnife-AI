@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 
+import SetRow from "@/components/pages/SetRow.vue";
 import { t } from "@/lib/i18n";
 import { agent } from "@/state/agent";
 import { toast } from "@/state/store";
@@ -59,33 +60,41 @@ onMounted(refresh);
       <h2>{{ t("API 密钥") }}</h2>
     </div>
     <div class="set-card">
-      <p class="muted">{{ t("填入你自己的模型 API 密钥，保存在本机私有文件中，不会写入设置文件、也不会回传界面。") }}</p>
-      <p :class="['status', configured ? 'ok' : 'warn']">
+      <SetRow
+        :name="t('API 密钥')"
+        :desc="configured ? t('已配置密钥，可直接用 AI 助手提问；重新输入会覆盖。') : t('填入你自己的模型 API 密钥，保存在本机私有文件中，不会写入设置文件、也不会回传界面。')"
+      >
+        <div class="key-row">
+          <input
+            v-model="key"
+            class="set-text-input"
+            type="password"
+            autocomplete="off"
+            :placeholder="t('粘贴 API 密钥')"
+            :aria-label="t('API 密钥')"
+            @keydown.enter.prevent="save"
+          />
+          <button class="primary small" :disabled="busy || !key.trim()" @click="save">{{ t("保存密钥") }}</button>
+          <button class="ghost small" :disabled="busy || !configured" @click="clear">{{ t("清除") }}</button>
+        </div>
+      </SetRow>
+      <div class="key-status" :class="configured ? 'ok' : 'warn'">
+        <span class="dot" />
         {{ configured ? t("已配置密钥") : t("尚未配置密钥，AI 助手无法使用") }}
-      </p>
-      <div class="key-row">
-        <input
-          v-model="key"
-          type="password"
-          autocomplete="off"
-          :placeholder="t('粘贴 API 密钥')"
-          :aria-label="t('API 密钥')"
-          @keydown.enter.prevent="save"
-        />
-        <button class="primary" :disabled="busy || !key.trim()" @click="save">{{ t("保存密钥") }}</button>
-        <button class="ghost" :disabled="busy || !configured" @click="clear">{{ t("清除") }}</button>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.set-card p { margin: 0 0 8px; }
-.status { font-size: 13px; }
-.status.ok { color: #3fb950; }
-.status.warn { color: #d29922; }
-.key-row { display: flex; gap: 8px; align-items: center; }
-.key-row input { flex: 1; }
-.primary, .ghost { padding: 6px 14px; cursor: pointer; }
-.primary:disabled, .ghost:disabled { opacity: .5; cursor: default; }
+.key-row { display: flex; align-items: center; gap: 8px; }
+.key-row .set-text-input { width: 260px; }
+.key-status {
+  display: flex; align-items: center; gap: 7px;
+  padding: 9px 16px; border-top: 1px solid var(--sk-color-line-subtle);
+  font-size: var(--sk-font-size-small); color: var(--sk-color-text-secondary);
+}
+.key-status.ok { color: var(--sk-color-status-success); }
+.key-status.warn { color: var(--sk-color-status-warning); }
+.key-status .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 </style>

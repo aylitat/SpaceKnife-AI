@@ -27,5 +27,7 @@
  "粘贴 API 密钥": "Paste API key",
  "保存密钥": "Save key",
  "API 密钥已保存": "API key saved",
- "API 密钥已清除": "API key cleared"
+ "API 密钥已清除": "API key cleared",
+ "已配置密钥，可直接用 AI 助手提问；重新输入会覆盖。": "Key configured — you can ask the AI assistant now. Entering a new key overwrites it.",
+ "已入篮": "In basket"
 }
