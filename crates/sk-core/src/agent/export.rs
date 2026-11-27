@@ -9,7 +9,7 @@ use std::path::Path;
 use sk_protocol::agent::ProposalItem;
 
 /// CSV 列（含 UTF-8 BOM，RFC 4180，CRLF）。
-const CSV_COLUMNS: [&str; 13] = [
+const CSV_COLUMNS: [&str; 12] = [
     "path",
     "name",
     "type",
@@ -17,8 +17,7 @@ const CSV_COLUMNS: [&str; 13] = [
     "tag",
     "size",
     "disk_size",
-    "files",
-    "folders",
+    "staged",
     "cleanup",
     "confidence",
     "reason",
@@ -55,8 +54,7 @@ fn to_csv(proposals: &[ProposalItem]) -> Vec<u8> {
             p.tag.as_deref().unwrap_or(""),
             &p.size.to_string(),
             &p.alloc.to_string(),
-            &p.files.to_string(),
-            &p.dirs.to_string(),
+            if p.staged { "已入篮" } else { "未入篮" },
             p.cleanup.as_str(),
             p.confidence.as_str(),
             if p.reason.is_empty() { p.note.as_str() } else { p.reason.as_str() },
