@@ -126,9 +126,9 @@ pub fn browse_children(ctx: &AgentContext, args: &Value) -> ToolOutput {
     };
     let mut ids: Vec<NodeId> = view.children(folder).collect();
     if opt_s(args, "sort", "size") == "name" {
-        ids.sort_by(|a, b| view.name(a).to_lowercase().cmp(&view.name(b).to_lowercase()));
+        ids.sort_by(|a, b| view.name(*a).to_lowercase().cmp(&view.name(*b).to_lowercase()));
     } else {
-        ids.sort_by(|a, b| view.effective_size(b).1.cmp(&view.effective_size(a).1));
+        ids.sort_by(|a, b| view.effective_size(*b).1.cmp(&view.effective_size(*a).1));
     }
     let total = ids.len();
     let offset = opt_u(args, "offset", 0) as usize;
@@ -164,7 +164,7 @@ pub fn find_files(ctx: &AgentContext, args: &Value) -> ToolOutput {
         .filter(|&i| result.matched[i])
         .map(|i| i as NodeId)
         .collect();
-    ids.sort_by(|a, b| view.effective_size(b).1.cmp(&view.effective_size(a).1));
+    ids.sort_by(|a, b| view.effective_size(*b).1.cmp(&view.effective_size(*a).1));
     let (files, alloc, size) = result.totals(0);
     let offset = opt_u(args, "offset", 0) as usize;
     let limit = opt_u(args, "limit", 50).min(500) as usize;

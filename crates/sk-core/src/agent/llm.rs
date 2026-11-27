@@ -4,7 +4,6 @@
 
 use std::time::Duration;
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -29,7 +28,7 @@ pub enum LlmError {
 }
 
 /// 一次工具调用意图。
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ToolCall {
     /// 回填给模型的调用 id。
     pub id: String,
@@ -103,7 +102,7 @@ pub fn turn(
         "tools": tools,
         "tool_choice": "auto",
     });
-    let agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(120)))
@@ -113,7 +112,8 @@ pub fn turn(
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build(),
         )
-        .build();
+        .build()
+        .into();
     let mut response = agent
         .post(endpoint)
         .header("Authorization", format!("Bearer {key}"))
