@@ -1,7 +1,9 @@
 //! OpenAI 兼容 `/chat/completions` 调用（tools function calling，docs/agent-plan.md §6）。
 //!
-//! 一个 `turn` 就是一轮：带 tools 发请求，返回文本与工具调用意图；真正执行工具是调用方的事。
+//! `turn` 是一次性返回；`turn_stream` 走 SSE（`stream: true`）逐块解析，边收文本边回调，
+//! 工具调用的参数分片按 index 累积。真正执行工具是调用方的事。
 
+use std::io::BufRead;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -78,6 +80,51 @@ struct RawFunction {
     arguments: String,
 }
 
+// ---------------------------------------------------------------------- SSE 事件形状
+
+#[derive(Deserialize)]
+struct StreamEvent {
+    choices: Vec<StreamChoice>,
+}
+
+#[derive(Deserialize)]
+struct StreamChoice {
+    delta: StreamDelta,
+}
+
+#[derive(Deserialize, Default)]
+struct StreamDelta {
+    content: Option<String>,
+    #[serde(default)]
+    tool_calls: Vec<StreamToolCall>,
+}
+
+#[derive(Deserialize)]
+struct StreamToolCall {
+    /// 同一轮多个工具调用的分片归属。
+    index: usize,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    function: Option<StreamFunction>,
+}
+
+#[derive(Deserialize, Default)]
+struct StreamFunction {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    arguments: Option<String>,
+}
+
+/// 累积中的单个工具调用分片。
+#[derive(Default)]
+struct AccCall {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
 /// 校验 endpoint 必须是 http(s)，避免把密钥发给本地文件或别的协议。
 pub fn check_endpoint(url: &str) -> Result<(), LlmError> {
     if url.starts_with("https://") || url.starts_with("http://") {
@@ -87,7 +134,38 @@ pub fn check_endpoint(url: &str) -> Result<(), LlmError> {
     }
 }
 
-/// 发一轮请求（同步阻塞，调用方应放在 `compute::blocking` 里）。
+/// 构造带超时、系统证书与平台代理的 ureq Agent（复用更新检查的口径）。
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(120)))
+        .timeout_per_read(Some(Duration::from_secs(120)))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into()
+}
+
+/// 把已累积的文本与工具分片整理成回填 assistant 消息用的 `tool_calls` 数组。
+fn raw_calls_of(calls: &[ToolCall]) -> Value {
+    if calls.is_empty() {
+        return Value::Null;
+    }
+    json!(calls
+        .iter()
+        .map(|c| json!({
+            "id": c.id,
+            "type": "function",
+            "function": {"name": c.name, "arguments": c.arguments.to_string()},
+        }))
+        .collect::<Vec<_>>())
+}
+
+/// 发一轮请求，一次性读取返回（同步阻塞，调用方应放在 `compute::blocking` 里）。
 pub fn turn(
     endpoint: &str,
     key: &str,
@@ -102,19 +180,7 @@ pub fn turn(
         "tools": tools,
         "tool_choice": "auto",
     });
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_recv_response(Some(Duration::from_secs(120)))
-        .timeout_per_read(Some(Duration::from_secs(120)))
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .build(),
-        )
-        .build()
-        .into();
-    let mut response = agent
+    let mut response = agent()
         .post(endpoint)
         .header("Authorization", format!("Bearer {key}"))
         .header("Content-Type", "application/json")
@@ -150,6 +216,105 @@ pub fn turn(
     };
     Ok(LlmTurn {
         text: answer.content.unwrap_or_default(),
+        calls,
+        raw_calls,
+    })
+}
+
+/// 发一轮 SSE 流式请求（同步阻塞，调用方放在 `compute::blocking` 里）。
+///
+/// 每收到一段文本增量就追加到 `text` 并用**累积文本**调用 `on_text`；工具调用的
+/// `id`/`name`/`arguments` 分片按 `index` 累积，流结束后统一解析成 `ToolCall`。
+pub fn turn_stream<F: FnMut(&str)>(
+    endpoint: &str,
+    key: &str,
+    model: &str,
+    messages: &[Value],
+    tools: &[Value],
+    mut on_text: F,
+) -> Result<LlmTurn, LlmError> {
+    check_endpoint(endpoint)?;
+    let body = json!({
+        "model": model,
+        "messages": messages,
+        "tools": tools,
+        "tool_choice": "auto",
+        "stream": true,
+    });
+    let mut response = agent()
+        .post(endpoint)
+        .header("Authorization", format!("Bearer {key}"))
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
+        .map_err(|e| LlmError::Http(e.to_string()))?;
+    let status = response.status().as_u16();
+    if status != 200 {
+        let err = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| LlmError::Http(e.to_string()))?;
+        return Err(LlmError::Http(format!("HTTP {status}: {err}")));
+    }
+
+    let mut text = String::new();
+    let mut acc: Vec<AccCall> = Vec::new();
+    let reader = response.body_mut().as_reader();
+    for line in std::io::BufReader::new(reader).lines() {
+        let line = line?;
+        let Some(data) = line.strip_prefix("data:") else {
+            continue;
+        };
+        let data = data.trim();
+        if data.is_empty() || data == "[DONE]" {
+            if data == "[DONE]" {
+                break;
+            }
+            continue;
+        }
+        let event: StreamEvent = match serde_json::from_str(data) {
+            Ok(v) => v,
+            Err(_) => continue, // 忽略注释行与不完整帧
+        };
+        let Some(choice) = event.choices.into_iter().next() else {
+            continue;
+        };
+        let delta = choice.delta;
+        if let Some(piece) = delta.content
+            && !piece.is_empty()
+        {
+            text.push_str(&piece);
+            on_text(&text);
+        }
+        for fragment in delta.tool_calls {
+            while acc.len() <= fragment.index {
+                acc.push(AccCall::default());
+            }
+            let slot = &mut acc[fragment.index];
+            if let Some(id) = fragment.id {
+                slot.id.push_str(&id);
+            }
+            if let Some(function) = fragment.function {
+                if let Some(name) = function.name {
+                    slot.name.push_str(&name);
+                }
+                if let Some(arguments) = function.arguments {
+                    slot.arguments.push_str(&arguments);
+                }
+            }
+        }
+    }
+
+    let calls: Vec<ToolCall> = acc
+        .into_iter()
+        .map(|c| ToolCall {
+            id: c.id,
+            name: c.name,
+            arguments: serde_json::from_str(&c.arguments).unwrap_or_else(|_| json!({})),
+        })
+        .collect();
+    let raw_calls = raw_calls_of(&calls);
+    Ok(LlmTurn {
+        text,
         calls,
         raw_calls,
     })

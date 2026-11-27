@@ -96,19 +96,26 @@ fn run_agent(
         if cancel.try_recv().is_ok() {
             return Err(RpcError::cancelled());
         }
-        let turn = agent::llm::turn(&endpoint, &key, &model, &messages, &tools)
-            .map_err(|e| RpcError::internal(format!("LLM: {e}")))?;
+        // 真流式：每收到一段文本就回传累积文本，前端边生成边显示。
+        let turn = agent::llm::turn_stream(
+            &endpoint,
+            &key,
+            &model,
+            &messages,
+            &tools,
+            |partial| {
+                server.broadcast::<AgentChunk>(
+                    &AgentChunkEvent {
+                        request_id: request_id.clone(),
+                        text: partial.to_owned(),
+                        done: false,
+                    },
+                    None,
+                );
+            },
+        )
+        .map_err(|e| RpcError::internal(format!("LLM: {e}")))?;
         text = turn.text.clone();
-        if !text.is_empty() {
-            server.broadcast::<AgentChunk>(
-                &AgentChunkEvent {
-                    request_id: request_id.clone(),
-                    text: text.clone(),
-                    done: false,
-                },
-                None,
-            );
-        }
         if turn.calls.is_empty() {
             break;
         }

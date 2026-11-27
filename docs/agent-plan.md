@@ -120,9 +120,9 @@
 - [x] **6.1 `basket_view` 只读工具**：让 AI 看到删除篮里已暂存的内容，避免重复入篮、能回答「篮里有什么」。
   - 已落地：`agent/tools.rs`（`Tool` 加 `BasketView`、`ALL` 9 项、`name`/`schema`/`dispatch` 分支）、`agent/ops.rs`（`basket_view` 读 `Basket::items()`，返回 id/path/name/kind/size/alloc/files/dirs/volume/status/note/rev 与 freeable，`kind`/`status` 用 `format!("{:?}").to_lowercase()`）。仍是只读，不碰 `basket.execute`。
   - 验证（由用户执行）：`cargo check -p sk-core -p sk-server`；对话中问「删除篮里有什么」能返回已暂存项。
-- [ ] **6.2 真 SSE 流式**：把当前「一次性返回后分块推」改成 LLM 逐 token 边生成边推 `agent.chunk`，前端 `streaming` 实时显示。
-  - 改 `agent/llm.rs`（请求加 `stream: true`，解析 `data:` 行取 delta.content，工具调用参数分片累积）、`handlers/agent.rs`（边收边广播）、`state/agent.ts`（已是累积文本，按需调整）。
-  - 验证：对话时文本逐段出现，工具轮次结束后 `done=true`。
+- [x] **6.2 真 SSE 流式**：把当前「一次性返回后分块推」改成 LLM 逐 token 边生成边推 `agent.chunk`，前端 `streaming` 实时显示。
+  - 已落地：`agent/llm.rs` 抽出 `agent()` builder，新增 `turn_stream`（请求 `stream: true`，`BufReader::lines()` 解析 `data:` 事件，delta.content 累积回调，tool_calls 按 index 累积 id/name/arguments，遇 `[DONE]` 结束）；`turn` 保留为一次性路径。`handlers/agent.rs` 的 `run_agent` 改调 `turn_stream`，回调里广播 `done=false`，流结束后广播 `done=true`。前端 `state/agent.ts` 的 `streaming.value` 本就按累积文本覆盖，无需改。
+  - 验证（由用户执行）：`cargo check -p sk-core -p sk-server`；对话时文本逐段出现，工具轮次结束后 `done=true`。
 - [ ] **6.3 提案导出报告**：把 `ProposalItem` 列表导出成 CSV / JSON / HTML。
   - 复用 `sk-core/src/export/formats.rs` 或新增 `agent.export` 协议方法；前端 `AgentPage.vue` 加「导出提案」按钮。
   - 验证：导出文件内容含路径、大小、类别、理由，且不含删除执行操作。
