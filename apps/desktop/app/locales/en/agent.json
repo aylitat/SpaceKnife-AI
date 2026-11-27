@@ -29,5 +29,17 @@
  "API 密钥已保存": "API key saved",
  "API 密钥已清除": "API key cleared",
  "已配置密钥，可直接用 AI 助手提问；重新输入会覆盖。": "Key configured — you can ask the AI assistant now. Entering a new key overwrites it.",
- "已入篮": "In basket"
+ "已入篮": "In basket",
+ "使用说明": "How to use",
+ "先到「设置 › AI 助手」填 API 地址、密钥和模型并启用，密钥只存本机私有文件。": "First go to Settings › AI Assistant to enter the API endpoint, key and model and enable it. The key is stored only in a private local file.",
+ "打开或扫描一份数据后，助手基于当前这份扫描回答；没有打开数据时请先扫描或打开快照。": "Open or scan some data first; the assistant answers about the current scan. If nothing is open, run a scan or open a snapshot.",
+ "直接提问：助手给出方案与理由，可让它把建议项放入删除篮。": "Just ask: the assistant proposes items with reasons and can put suggested items into the delete basket for you.",
+ "删除篮里只有「被主动放入」的项：打开快照本身不会自动往里加东西，所以问「删除篮里有什么」为空是正常的。要让内容入篮，请明确让它把某个文件或文件夹加入删除篮。": "The delete basket only contains items that were explicitly added — opening a snapshot does not add anything, so asking “what's in the basket” and getting nothing is normal. To stage something, explicitly ask it to add a file or folder to the delete basket.",
+ "助手没有删除权限，不能执行删除或清空；最终删除请到删除篮里自行确认。": "The assistant has no delete permission and cannot delete or empty anything; you confirm the actual deletion in the delete basket yourself.",
+ "试着这样问": "Try asking",
+ "这块盘上哪些缓存可以清理？为什么？": "Which caches on this drive can be cleaned, and why?",
+ "找出所有大于 1GB 的视频文件": "Find all video files larger than 1 GB",
+ "把某个文件夹加入删除篮": "Add a folder to the delete basket",
+ "删除篮里有什么？": "What's in the delete basket?",
+ "对比两个快照，哪些文件夹增长最多？": "Compare two snapshots — which folders grew the most?"
 }

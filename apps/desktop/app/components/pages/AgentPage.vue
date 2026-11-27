@@ -14,6 +14,21 @@ const input = ref("");
 const scanId = computed(() => tab.value?.scanId);
 const exportFormat = ref("html");
 
+/** 示例问法，点击直接填入并发送。 */
+const examples = computed(() => [
+  t("这块盘上哪些缓存可以清理？为什么？"),
+  t("找出所有大于 1GB 的视频文件"),
+  t("把某个文件夹加入删除篮"),
+  t("删除篮里有什么？"),
+  t("对比两个快照，哪些文件夹增长最多？"),
+]);
+
+/** 用示例问法提问。 */
+function askExample(text: string): void {
+  input.value = text;
+  send();
+}
+
 /** 把当前提案导出到用户选定的文件。 */
 async function exportProposals(): Promise<void> {
   if (!agent.proposals.value.length) return;
@@ -59,6 +74,21 @@ function tone(confidence: string): string {
       </div>
       <button class="ghost" :disabled="!agent.messages.value.length" @click="agent.clear()">{{ t("清空会话") }}</button>
     </header>
+
+    <details class="guide" open>
+      <summary>{{ t("使用说明") }}</summary>
+      <ol class="guide-steps">
+        <li>{{ t("先到「设置 › AI 助手」填 API 地址、密钥和模型并启用，密钥只存本机私有文件。") }}</li>
+        <li>{{ t("打开或扫描一份数据后，助手基于当前这份扫描回答；没有打开数据时请先扫描或打开快照。") }}</li>
+        <li>{{ t("直接提问：助手给出方案与理由，可让它把建议项放入删除篮。") }}</li>
+        <li>{{ t("删除篮里只有「被主动放入」的项：打开快照本身不会自动往里加东西，所以问「删除篮里有什么」为空是正常的。要让内容入篮，请明确让它把某个文件或文件夹加入删除篮。") }}</li>
+        <li>{{ t("助手没有删除权限，不能执行删除或清空；最终删除请到删除篮里自行确认。") }}</li>
+      </ol>
+      <div class="guide-examples">
+        <span class="guide-label">{{ t("试着这样问") }}</span>
+        <button v-for="e in examples" :key="e" class="ghost tiny" @click="askExample(e)">{{ e }}</button>
+      </div>
+    </details>
 
     <div class="chat">
       <div v-for="(m, i) in agent.messages.value" :key="i" :class="['msg', m.role]">
@@ -125,6 +155,21 @@ function tone(confidence: string): string {
 .agent-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .agent-head h1 { font-size: 18px; margin: 0 0 6px; color: var(--sk-color-text-primary); }
 .notice { color: var(--sk-color-text-secondary); font-size: var(--sk-font-size-small); margin: 0; }
+.guide {
+  border-radius: var(--sk-radius-md); padding: 8px 12px;
+  background: var(--sk-color-bg-panel); box-shadow: inset 0 0 0 1px var(--sk-color-line-subtle);
+}
+.guide > summary {
+  cursor: pointer; color: var(--sk-color-text-primary); font-size: var(--sk-font-size-small);
+  font-weight: var(--sk-font-weight-medium);
+}
+.guide-steps {
+  margin: 8px 0 0; padding-left: 20px; color: var(--sk-color-text-secondary);
+  font-size: var(--sk-font-size-small); line-height: 1.6;
+}
+.guide-steps li + li { margin-top: 3px; }
+.guide-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.guide-label { color: var(--sk-color-text-tertiary); font-size: var(--sk-font-size-small); }
 .chat { display: flex; flex-direction: column; gap: 10px; min-height: 160px; }
 .msg { display: flex; gap: 8px; font-size: var(--sk-font-size-body); }
 .msg .who { flex: 0 0 40px; color: var(--sk-color-text-tertiary); }
