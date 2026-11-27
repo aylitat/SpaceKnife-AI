@@ -178,12 +178,16 @@ async fn ask(call: Call, p: AgentAskParams) -> RpcResult<AgentAskResult> {
     CANCELS.lock().insert(request_id.clone(), tx);
 
     let ctx = AgentContext::with_basket(call.server.ops.basket.clone());
-    if let Some(id) = &p.scan_id
+    let mut question = p.text;
+    // 把当前已打开的扫描挂到上下文，并把 scan_id 告诉模型；否则模型只能去 list_snapshots 盲找。
+    if let Some(id) = p.scan_id.as_deref().filter(|s| !s.is_empty())
         && let Some(handle) = call.server.scans.lookup(id)
     {
         ctx.attach_scan(id, handle.store.clone(), Vec::new());
+        question.push_str(&format!(
+            "\n（当前已打开扫描 scan_id: {id}，直接用它调用 scan_summary / browse_children / find_files 等工具，无需 list_snapshots 或 open_scan）"
+        ));
     }
-    let mut question = p.text;
     if let Some(node) = p.node {
         question.push_str(&format!("\n（当前选中节点 id: {node}）"));
     }

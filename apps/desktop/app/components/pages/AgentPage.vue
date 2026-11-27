@@ -1,13 +1,15 @@
-<!-- AI 助手：分析扫描结果，给出预删除方案（原因、类别），只能把内容放入删除篮。 -->
+<!-- AI 助手：分析扫描结果，给出预删除方案（原因、类别），只能把内容放入删除篮，不能执行删除。
+     侧栏模式下复用 .inspector 外壳（与详情面板同宽、可拖拽），独立标签页模式下铺满内容区。 -->
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
+import Icon from "@/components/ui/Icon.vue";
 import { fmtSize } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { RpcError } from "@/protocol/rpc";
 import { openSettingsTab } from "@/state/actions";
 import { agent } from "@/state/agent";
-import { activeTab, toast, useApp } from "@/state/store";
+import { activeTab, set, toast, useApp } from "@/state/store";
 
 // 侧栏使用时由扫描页传入 scanId；独立标签页时回退到当前活动标签。
 const props = defineProps<{ scanId?: string }>();
@@ -16,6 +18,8 @@ const input = ref("");
 const scanId = computed(() => props.scanId ?? tab.value?.scanId);
 const exportFormat = ref("html");
 const inSidebar = computed(() => props.scanId !== undefined);
+const body = ref<HTMLElement | null>(null);
+const showGuide = ref(false);
 
 /** 示例问法，点击直接填入并发送。 */
 const examples = computed(() => [
@@ -23,8 +27,19 @@ const examples = computed(() => [
   t("找出所有大于 1GB 的视频文件"),
   t("把某个文件夹加入删除篮"),
   t("删除篮里有什么？"),
-  t("对比两个快照，哪些文件夹增长最多？"),
 ]);
+
+/** 会话为空时展示欢迎区（说明 + 示例）。 */
+const empty = computed(() => !agent.messages.value.length && !agent.streaming.value && !agent.busy.value);
+
+/** 新消息或流式文本变化时滚到底部。 */
+function scrollToEnd(): void {
+  void nextTick(() => {
+    const el = body.value;
+    if (el) el.scrollTop = el.scrollHeight;
+  });
+}
+watch(() => [agent.messages.value.length, agent.streaming.value, agent.proposals.value.length], scrollToEnd);
 
 /** 用示例问法提问。 */
 function askExample(text: string): void {
@@ -54,9 +69,16 @@ async function exportProposals(): Promise<void> {
 /** 发送问题，带上当前扫描作为上下文。 */
 function send(): void {
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || agent.busy.value) return;
   input.value = "";
   void agent.ask(text, scanId.value);
+}
+
+/** Enter 发送，Shift+Enter 换行；输入法组字中不发送。 */
+function onKey(e: KeyboardEvent): void {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  send();
 }
 
 /** 置信度对应的样式类。 */
@@ -66,164 +88,164 @@ function tone(confidence: string): string {
 </script>
 
 <template>
-  <div :class="['agent-page', { sidebar: inSidebar }]">
-    <header class="agent-head">
-      <div>
-        <h1>{{ t("AI 助手") }}</h1>
-        <p class="notice">
-          {{ t("AI 只能查询扫描结果并把内容放入删除篮，不能执行删除；最终删除请你在删除篮中自行确认。") }}
-          <button class="link" @click="openSettingsTab('agent')">{{ t("设置 API") }}</button>
-        </p>
+  <aside :class="inSidebar ? 'inspector agent-side' : 'agent-page'" :aria-label="t('AI 助手')">
+    <div class="inspector-head">
+      <span class="agent-title"><Icon name="command" :size="14" />{{ t("AI 助手") }}</span>
+      <div class="inspector-tools">
+        <button class="icon-btn small" :aria-label="t('使用说明')" :title="t('使用说明')" :aria-pressed="showGuide" @click="showGuide = !showGuide">
+          <Icon name="info" />
+        </button>
+        <button class="icon-btn small" :aria-label="t('设置 API')" :title="t('设置 API')" @click="openSettingsTab('agent')">
+          <Icon name="settings" />
+        </button>
+        <button class="icon-btn small" :aria-label="t('清空会话')" :title="t('清空会话')" :disabled="!agent.messages.value.length" @click="agent.clear()">
+          <Icon name="refresh" />
+        </button>
+        <button v-if="inSidebar" class="icon-btn small" :aria-label="t('关闭 AI 助手')" :title="t('关闭 AI 助手')" @click="set({ agentOpen: false })">
+          <Icon name="sidebar" />
+        </button>
       </div>
-      <button class="ghost" :disabled="!agent.messages.value.length" @click="agent.clear()">{{ t("清空会话") }}</button>
-    </header>
-
-    <details class="guide" open>
-      <summary>{{ t("使用说明") }}</summary>
-      <ol class="guide-steps">
-        <li>{{ t("先到「设置 › AI 助手」填 API 地址、密钥和模型并启用，密钥只存本机私有文件。") }}</li>
-        <li>{{ t("打开或扫描一份数据后，助手基于当前这份扫描回答；没有打开数据时请先扫描或打开快照。") }}</li>
-        <li>{{ t("直接提问：助手给出方案与理由，可让它把建议项放入删除篮。") }}</li>
-        <li>{{ t("删除篮里只有「被主动放入」的项：打开快照本身不会自动往里加东西，所以问「删除篮里有什么」为空是正常的。要让内容入篮，请明确让它把某个文件或文件夹加入删除篮。") }}</li>
-        <li>{{ t("助手没有删除权限，不能执行删除或清空；最终删除请到删除篮里自行确认。") }}</li>
-      </ol>
-      <div class="guide-examples">
-        <span class="guide-label">{{ t("试着这样问") }}</span>
-        <button v-for="e in examples" :key="e" class="ghost tiny" @click="askExample(e)">{{ e }}</button>
-      </div>
-    </details>
-
-    <div class="chat">
-      <div v-for="(m, i) in agent.messages.value" :key="i" :class="['msg', m.role]">
-        <span class="who">{{ m.role === "user" ? t("你") : t("助手") }}</span>
-        <div class="text">{{ m.text }}</div>
-      </div>
-      <div v-if="agent.streaming.value" class="msg assistant">
-        <span class="who">{{ t("助手") }}</span>
-        <div class="text">{{ agent.streaming.value }}</div>
-      </div>
-      <div v-if="agent.error.value" class="error">{{ agent.error.value }}</div>
     </div>
 
-    <section v-if="agent.grouped.value.length" class="proposals">
-      <div class="proposals-head">
-        <h2>{{ t("预删除方案") }}</h2>
-        <div class="export">
-          <select v-model="exportFormat" :aria-label="t('导出格式')">
-            <option value="html">HTML</option>
-            <option value="csv">CSV</option>
-            <option value="json">JSON</option>
-          </select>
-          <button class="ghost" @click="exportProposals()">{{ t("导出提案") }}</button>
+    <div ref="body" class="agent-body">
+      <p class="notice">{{ t("AI 只能查询、标记和把内容放入删除篮，不能执行删除；最终删除请你在删除篮中自行确认。") }}</p>
+
+      <section v-if="showGuide || empty" class="guide">
+        <ol class="guide-steps">
+          <li>{{ t("先到「设置 › AI 助手」填 API 地址、密钥和模型并启用。") }}</li>
+          <li>{{ t("助手基于当前打开的扫描或快照回答。") }}</li>
+          <li>{{ t("让它列清单、给理由，或把指定文件/文件夹加入删除篮。") }}</li>
+          <li>{{ t("删除篮只含被主动放入的项；真实删除只能由你在删除篮里手动执行。") }}</li>
+        </ol>
+        <div class="guide-examples">
+          <button v-for="e in examples" :key="e" class="chip" :disabled="agent.busy.value" @click="askExample(e)">{{ e }}</button>
         </div>
+      </section>
+
+      <div v-for="(m, i) in agent.messages.value" :key="i" :class="['bubble', m.role]">
+        <div v-if="m.text" class="text">{{ m.text }}</div>
       </div>
-      <div v-for="group in agent.grouped.value" :key="group.name" class="group">
-        <h3>{{ group.name }} <span class="count">{{ group.items.length }}</span></h3>
-        <article v-for="p in group.items" :key="p.path" class="item">
-          <div class="row">
-            <code :title="p.path">{{ p.path }}</code>
-            <span class="size">{{ fmtSize(p.alloc, true) }}</span>
-            <span :class="['tone', tone(p.confidence)]">{{ p.confidence }}</span>
-            <span v-if="p.staged" class="staged">{{ t("已入篮") }}</span>
+      <div v-if="agent.busy.value" class="bubble assistant">
+        <div class="text">{{ agent.streaming.value || t("分析中…") }}</div>
+      </div>
+      <div v-if="agent.error.value" class="error">{{ agent.error.value }}</div>
+
+      <section v-if="agent.grouped.value.length" class="proposals">
+        <div class="proposals-head">
+          <h2>{{ t("预删除方案") }}</h2>
+          <div class="export">
+            <select v-model="exportFormat" :aria-label="t('导出格式')">
+              <option value="html">HTML</option>
+              <option value="csv">CSV</option>
+              <option value="json">JSON</option>
+            </select>
+            <button class="ghost tiny" @click="exportProposals()">{{ t("导出") }}</button>
           </div>
-          <p v-if="p.reason || p.note" class="reason">{{ p.reason || p.note }}</p>
-          <p v-if="p.command" class="command"><code>{{ p.command }}</code> · {{ t("仅展示，不会执行") }}</p>
-          <p v-if="p.refuse_reason" class="refuse">{{ p.refuse_reason }}</p>
-        </article>
-      </div>
-    </section>
+        </div>
+        <div v-for="group in agent.grouped.value" :key="group.name" class="group">
+          <h3>{{ group.name }} <span class="count">{{ group.items.length }}</span></h3>
+          <article v-for="p in group.items" :key="p.path" class="item">
+            <code :title="p.path">{{ p.path }}</code>
+            <div class="meta">
+              <span class="size">{{ fmtSize(p.alloc, true) }}</span>
+              <span :class="['tone', tone(p.confidence)]">{{ p.confidence }}</span>
+              <span v-if="p.staged" class="staged">{{ t("已入篮") }}</span>
+            </div>
+            <p v-if="p.reason || p.note" class="reason">{{ p.reason || p.note }}</p>
+            <p v-if="p.command" class="command"><code>{{ p.command }}</code> · {{ t("仅展示，不会执行") }}</p>
+            <p v-if="p.refuse_reason" class="refuse">{{ p.refuse_reason }}</p>
+          </article>
+        </div>
+      </section>
+    </div>
 
     <footer class="composer">
-      <div class="summary">
+      <div v-if="agent.staged.value" class="summary">
         {{ t("已暂存 {n} 项 · 可释放 {size}", { n: String(agent.staged.value), size: fmtSize(agent.freeable.value, true) }) }}
+        <button class="link" @click="set({ basketOpen: true, agentOpen: false })">{{ t("打开删除篮") }}</button>
       </div>
-      <textarea
-        v-model="input"
-        rows="3"
-        :placeholder="t('例如：这块盘上哪些缓存可以清理？为什么？')"
-        @keydown.enter.exact.prevent="send"
-      />
-      <div class="actions">
-        <button class="primary" :disabled="agent.busy.value || !input.trim()" @click="send">
-          {{ agent.busy.value ? t("分析中…") : t("发送") }}
+      <div class="input-box">
+        <textarea
+          v-model="input"
+          rows="2"
+          :placeholder="scanId ? t('输入问题，Enter 发送，Shift+Enter 换行') : t('请先打开扫描或快照')"
+          :disabled="!scanId"
+          @keydown="onKey"
+        />
+        <button v-if="agent.busy.value" class="icon-btn small" :aria-label="t('取消')" :title="t('取消')" @click="agent.cancel()">
+          <Icon name="close" />
         </button>
-        <button class="ghost" :disabled="!agent.busy.value" @click="agent.cancel()">{{ t("取消") }}</button>
+        <button v-else class="primary small" :disabled="!input.trim() || !scanId" @click="send">{{ t("发送") }}</button>
       </div>
     </footer>
-  </div>
+  </aside>
 </template>
 
 <style scoped>
-.agent-page { display: flex; flex-direction: column; height: 100%; gap: 12px; padding: 16px 20px; overflow: auto; }
-.agent-page.sidebar { padding: 10px 12px; gap: 10px; }
-.agent-page.sidebar .agent-head h1 { font-size: 15px; }
-.agent-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.agent-head h1 { font-size: 18px; margin: 0 0 6px; color: var(--sk-color-text-primary); }
-.notice { color: var(--sk-color-text-secondary); font-size: var(--sk-font-size-small); margin: 0; }
+.agent-page { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1 1 auto; }
+.agent-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: var(--sk-color-text-primary); }
+.agent-body {
+  flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  user-select: text;
+}
+.notice { margin: 0; color: var(--sk-color-text-tertiary); font-size: var(--sk-font-size-small); line-height: 1.5; }
 .guide {
-  border-radius: var(--sk-radius-md); padding: 8px 12px;
-  background: var(--sk-color-bg-panel); box-shadow: inset 0 0 0 1px var(--sk-color-line-subtle);
-}
-.guide > summary {
-  cursor: pointer; color: var(--sk-color-text-primary); font-size: var(--sk-font-size-small);
-  font-weight: var(--sk-font-weight-medium);
-}
-.guide-steps {
-  margin: 8px 0 0; padding-left: 20px; color: var(--sk-color-text-secondary);
-  font-size: var(--sk-font-size-small); line-height: 1.6;
-}
-.guide-steps li + li { margin-top: 3px; }
-.guide-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
-.guide-label { color: var(--sk-color-text-tertiary); font-size: var(--sk-font-size-small); }
-.chat { display: flex; flex-direction: column; gap: 10px; min-height: 160px; }
-.msg { display: flex; gap: 8px; font-size: var(--sk-font-size-body); }
-.msg .who { flex: 0 0 40px; color: var(--sk-color-text-tertiary); }
-.msg .text { white-space: pre-wrap; word-break: break-word; color: var(--sk-color-text-primary); }
-.msg.user .text {
-  background: var(--sk-color-bg-field); border-radius: var(--sk-radius-md); padding: 6px 10px;
+  border-radius: var(--sk-radius-md); padding: 8px 10px; background: var(--sk-color-bg-raised);
   box-shadow: inset 0 0 0 1px var(--sk-color-line-subtle);
 }
-.error { color: var(--sk-color-status-danger); font-size: var(--sk-font-size-small); }
-.proposals-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.proposals h2 { font-size: 15px; margin: 0; color: var(--sk-color-text-primary); }
-.export { display: flex; gap: 6px; align-items: center; }
-.export select {
-  height: var(--sk-control-height-md); padding: 0 8px; border: 0; border-radius: var(--sk-radius-md);
-  outline: none; background: var(--sk-color-bg-field); box-shadow: inset 0 0 0 1px var(--sk-color-line-strong);
-  color: var(--sk-color-text-primary); font-size: var(--sk-font-size-small);
+.guide-steps { margin: 0; padding-left: 18px; color: var(--sk-color-text-secondary); font-size: var(--sk-font-size-small); line-height: 1.6; }
+.guide-examples { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.chip {
+  text-align: left; padding: 5px 8px; border: 0; border-radius: var(--sk-radius-md); background: var(--sk-color-bg-field);
+  box-shadow: inset 0 0 0 1px var(--sk-color-line-subtle); color: var(--sk-color-text-primary); font-size: var(--sk-font-size-small);
 }
-.group h3 { font-size: 13px; margin: 10px 0 4px; color: var(--sk-color-text-secondary); }
+.chip:hover:not(:disabled) { background: var(--sk-color-bg-hover); }
+.bubble { display: flex; }
+.bubble.user { justify-content: flex-end; }
+.bubble .text {
+  max-width: 88%; white-space: pre-wrap; word-break: break-word; padding: 7px 10px; border-radius: var(--sk-radius-lg);
+  font-size: var(--sk-font-size-body); line-height: 1.55; color: var(--sk-color-text-primary);
+}
+.bubble.user .text { background: color-mix(in srgb, var(--sk-color-accent-default) 18%, transparent); }
+.bubble.assistant .text { background: var(--sk-color-bg-raised); box-shadow: inset 0 0 0 1px var(--sk-color-line-subtle); }
+.error { color: var(--sk-color-status-danger); font-size: var(--sk-font-size-small); word-break: break-word; }
+.proposals-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.proposals h2 { font-size: 13px; margin: 4px 0 0; color: var(--sk-color-text-primary); }
+.export { display: flex; gap: 4px; align-items: center; }
+.export select {
+  height: 24px; padding: 0 6px; border: 0; border-radius: var(--sk-radius-md); outline: none; background: var(--sk-color-bg-field);
+  box-shadow: inset 0 0 0 1px var(--sk-color-line-strong); color: var(--sk-color-text-primary); font-size: var(--sk-font-size-small);
+}
+.group h3 { font-size: 12px; margin: 8px 0 4px; color: var(--sk-color-text-secondary); }
 .count { color: var(--sk-color-text-tertiary); font-weight: normal; }
 .item {
-  border-radius: var(--sk-radius-md); padding: 8px 10px; margin-bottom: 6px;
-  background: var(--sk-color-bg-panel); box-shadow: inset 0 0 0 1px var(--sk-color-line-subtle);
+  border-radius: var(--sk-radius-md); padding: 6px 8px; margin-bottom: 4px; background: var(--sk-color-bg-raised);
+  box-shadow: inset 0 0 0 1px var(--sk-color-line-subtle);
 }
-.row { display: flex; align-items: center; gap: 10px; }
-.row code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sk-font-family-mono); font-size: var(--sk-font-size-small); color: var(--sk-color-text-primary); }
+.item > code {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
+  font-family: var(--sk-font-family-mono); font-size: var(--sk-font-size-small); color: var(--sk-color-text-primary);
+}
+.meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: var(--sk-font-size-small); }
 .size { font-variant-numeric: tabular-nums; color: var(--sk-color-text-secondary); }
-.tone {
-  font-size: var(--sk-font-size-small); padding: 1px 7px; border-radius: var(--sk-radius-sm);
-  color: var(--sk-color-text-secondary);
-}
+.tone { padding: 0 6px; border-radius: var(--sk-radius-sm); color: var(--sk-color-text-secondary); }
 .tone.high { background: color-mix(in srgb, var(--sk-color-status-success) 16%, transparent); color: var(--sk-color-status-success); }
 .tone.mid { background: color-mix(in srgb, var(--sk-color-status-warning) 16%, transparent); color: var(--sk-color-status-warning); }
 .tone.low { background: var(--sk-color-bg-active); color: var(--sk-color-text-tertiary); }
-.staged { font-size: var(--sk-font-size-small); color: var(--sk-color-status-success); }
-.reason, .command, .refuse { font-size: var(--sk-font-size-small); color: var(--sk-color-text-secondary); margin: 6px 0 0; }
+.staged { color: var(--sk-color-status-success); }
+.reason, .command, .refuse { font-size: var(--sk-font-size-small); color: var(--sk-color-text-secondary); margin: 4px 0 0; }
 .command code { font-family: var(--sk-font-family-mono); color: var(--sk-color-accent-default); }
 .refuse { color: var(--sk-color-status-danger); }
-.composer {
-  position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 0 4px;
-  background: var(--sk-color-bg-window);
+.composer { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-top: 1px solid var(--sk-color-line-subtle); }
+.summary { display: flex; justify-content: space-between; gap: 8px; font-size: var(--sk-font-size-small); color: var(--sk-color-text-secondary); }
+.input-box {
+  display: flex; align-items: flex-end; gap: 6px; padding: 6px; border-radius: var(--sk-radius-md); background: var(--sk-color-bg-field);
+  box-shadow: inset 0 0 0 1px var(--sk-color-line-strong);
 }
-.summary { font-size: var(--sk-font-size-small); color: var(--sk-color-text-secondary); }
-.composer textarea {
-  width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px; border: 0;
-  border-radius: var(--sk-radius-md); outline: none; background: var(--sk-color-bg-field);
-  box-shadow: inset 0 0 0 1px var(--sk-color-line-strong); color: var(--sk-color-text-primary);
-  font: inherit; user-select: text;
+.input-box:focus-within { box-shadow: inset 0 0 0 1px var(--sk-color-accent-default); }
+.input-box textarea {
+  flex: 1 1 auto; min-width: 0; max-height: 160px; resize: none; border: 0; outline: none; background: transparent;
+  color: var(--sk-color-text-primary); font: inherit; user-select: text;
 }
-.composer textarea:focus { box-shadow: inset 0 0 0 1px var(--sk-color-accent-default); }
-.composer textarea::placeholder { color: var(--sk-color-text-tertiary); }
-.actions { display: flex; gap: 8px; }
+.input-box textarea::placeholder { color: var(--sk-color-text-tertiary); }
 </style>
