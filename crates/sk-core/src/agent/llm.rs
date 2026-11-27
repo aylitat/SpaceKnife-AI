@@ -134,6 +134,19 @@ pub fn check_endpoint(url: &str) -> Result<(), LlmError> {
     }
 }
 
+/// 把用户填的 base URL 补成完整的 chat/completions 地址。
+///
+/// 用户常只填 `https://api.deepseek.com` 或 `https://api.openai.com/v1`；
+/// 若路径还没到 `/chat/completions` 就自动补上，已带则不重复。
+pub fn chat_url(endpoint: &str) -> String {
+    let trimmed = endpoint.trim_end_matches('/');
+    if trimmed.ends_with("/chat/completions") {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}/chat/completions")
+    }
+}
+
 /// 构造带超时、系统证书与平台代理的 ureq Agent（复用更新检查的口径）。
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -174,6 +187,7 @@ pub fn turn(
     tools: &[Value],
 ) -> Result<LlmTurn, LlmError> {
     check_endpoint(endpoint)?;
+    let url = chat_url(endpoint);
     let body = json!({
         "model": model,
         "messages": messages,
@@ -181,7 +195,7 @@ pub fn turn(
         "tool_choice": "auto",
     });
     let mut response = agent()
-        .post(endpoint)
+        .post(&url)
         .header("Authorization", format!("Bearer {key}"))
         .header("Content-Type", "application/json")
         .send(body.to_string())
@@ -234,6 +248,7 @@ pub fn turn_stream<F: FnMut(&str)>(
     mut on_text: F,
 ) -> Result<LlmTurn, LlmError> {
     check_endpoint(endpoint)?;
+    let url = chat_url(endpoint);
     let body = json!({
         "model": model,
         "messages": messages,
@@ -242,7 +257,7 @@ pub fn turn_stream<F: FnMut(&str)>(
         "stream": true,
     });
     let mut response = agent()
-        .post(endpoint)
+        .post(&url)
         .header("Authorization", format!("Bearer {key}"))
         .header("Content-Type", "application/json")
         .send(body.to_string())
