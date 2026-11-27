@@ -137,7 +137,12 @@
   - 因协议生成物尚未重生成，`state/agent.ts` 用显式类型转换调用 `agent.ask` / `agent.chunk`；生成物更新后可换成 `Methods` 强类型。
   - 已知边界（后续节点补）：① `SettingControl.vue` 的文本框 `maxlength=64` 对很长的 endpoint 不够，未改（避免影响其它设置）；② 未做专用密钥输入组件，密钥仍由节点 3 的私有文件接口管理，设置页只暴露 enabled/endpoint/model/permission。
   - 验证方式（由用户执行）：重生成协议 TS 后 `pnpm -C apps/desktop typecheck`，以及 `node tools/i18n_check.mjs --area all`。
-- [ ] **节点 5**：MCP stdio 入口 —— `crates/sk-server/src/cli/mcp/transport.rs` + `tools.rs`，映射同一工具注册表，权限同面板。
+- [x] **节点 5**：MCP stdio 入口 —— `crates/sk-server/src/cli/mcp.rs`（单文件实现 transport + tools），映射同一工具注册表，权限同面板。
+
+  - 已落地：`spaceknife-cli mcp`，stdin 一行一条 JSON-RPC，stdout 只写 JSON-RPC；支持 `initialize`（MCP 2024-11-05 tools 子集）、`ping`、`tools/list`、`tools/call`、`notifications/initialized`；工具错误以 `isError` 结果返回。
+  - 共用 `sk_core::agent` 的工具注册表与白名单：8 个工具，唯一写操作 `basket_add`，没有 `basket.execute`。
+  - 已知边界（后续节点补）：MCP server 是独立进程，其删除篮是进程内实例，**不会出现在正在运行的应用窗口的删除篮里**；若需要共享，节点 6 可改为经 WebSocket 连到 `spaceknife-cli serve` 再调 `basket.add`。
+  - 验证方式（由用户执行）：`cargo check -p sk-server`，然后用 MCP 客户端连接 `spaceknife-cli mcp` 发 `tools/list`。
 - [ ] **节点 6（Phase 2）**：SSE 流式、提案导出报告、`basket_view`、基于 W6 快照对比的「增长项」提案。
 
 ## 9. 验收
