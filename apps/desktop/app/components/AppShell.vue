@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose } from "vue";
 
+import AgentPage from "@/components/pages/AgentPage.vue";
 import HelpPage from "@/components/pages/HelpPage.vue";
 import MachinePage from "@/components/pages/MachinePage.vue";
 import ScanPage from "@/components/pages/ScanPage.vue";
@@ -51,6 +52,7 @@ onScopeDispose(() => window.removeEventListener("keydown", onKey));
     <SettingsPage v-else-if="tab.kind === 'settings'" />
     <HelpPage v-else-if="tab.kind === 'help'" />
     <MachinePage v-else-if="tab.kind === 'machine'" />
+    <AgentPage v-else-if="tab.kind === 'agent'" />
     <StartPage v-else :tab="tab" />
     <LogPanel />
     <StatusBar />

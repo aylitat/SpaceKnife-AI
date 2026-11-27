@@ -130,7 +130,13 @@
   - 当前为非流式：LLM 一次性返回，最终文本经 `agent.chunk` 分次推给前端（`done=true` 收尾）；SSE 留到节点 6。
   - 已知边界（后续节点补）：① Windows 上密钥文件未设私有 DACL（仅 Unix 0600），可在打包阶段补；② 提案的 `staged` 通过 `Basket::contains(path)` 回填；③ 未传 `scan_id` 时 AI 只能用 `list_snapshots`/`open_scan` 自行打开快照。
   - 验证方式（由用户执行）：`cargo check -p sk-core -p sk-server`。
-- [ ] **节点 4**：应用内 Agent 面板 —— `TabKind`/`actions`/`TitleBar`/`AppShell`/`state/agent.ts`/`AgentPage.vue`、设置页与专用组件、i18n 词条。
+- [x] **节点 4**：应用内 Agent 面板 —— `TabKind`/`actions`/`TitleBar`/`AppShell`/`state/agent.ts`/`AgentPage.vue`、设置页与专用组件、i18n 词条。
+
+  - 已落地：`store.ts`（`TabKind` 加 `agent`、`SETTINGS_PAGES` 加 `agent`）、`actions.ts` 加 `openAgentTab()`、`TitleBar.vue` 入口按钮与图标、`AppShell.vue` 分发、`state/agent.ts`（本地类型 + `agent.ask`/`agent.cancel` 的流式状态）、`AgentPage.vue`（对话区、按类别分组的提案列表、入篮数/可释放量汇总、删除需手动确认的提示）、`settingsPages.ts` 加页、`locales/en/agent.json` 与 `sk-core/locales/en/settings.json` 英文词条。
+  - 提案列表展示路径、占用、置信度、insights 理由与清理命令，并标注「已入篮」；`command` 明确标注「仅展示，不会执行」。
+  - 因协议生成物尚未重生成，`state/agent.ts` 用显式类型转换调用 `agent.ask` / `agent.chunk`；生成物更新后可换成 `Methods` 强类型。
+  - 已知边界（后续节点补）：① `SettingControl.vue` 的文本框 `maxlength=64` 对很长的 endpoint 不够，未改（避免影响其它设置）；② 未做专用密钥输入组件，密钥仍由节点 3 的私有文件接口管理，设置页只暴露 enabled/endpoint/model/permission。
+  - 验证方式（由用户执行）：重生成协议 TS 后 `pnpm -C apps/desktop typecheck`，以及 `node tools/i18n_check.mjs --area all`。
 - [ ] **节点 5**：MCP stdio 入口 —— `crates/sk-server/src/cli/mcp/transport.rs` + `tools.rs`，映射同一工具注册表，权限同面板。
 - [ ] **节点 6（Phase 2）**：SSE 流式、提案导出报告、`basket_view`、基于 W6 快照对比的「增长项」提案。
 

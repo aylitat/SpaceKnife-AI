@@ -1,0 +1,19 @@
+{
+ "AI 助手": "AI Assistant",
+ "AI 只能查询扫描结果并把内容放入删除篮，不能执行删除；最终删除请你在删除篮中自行确认。": "The AI can only query scan results and stage items in the delete basket — it can never delete. You confirm the actual deletion in the basket.",
+ "设置 API": "Set up API",
+ "清空会话": "Clear conversation",
+ "你": "You",
+ "助手": "Assistant",
+ "预删除方案": "Proposed cleanup",
+ "仅展示，不会执行": "Shown only, never executed",
+ "已暂存 {n} 项 · 可释放 {size}": "{n} items staged · {size} reclaimable",
+ "例如：这块盘上哪些缓存可以清理？为什么？": "e.g. Which caches on this drive can be cleaned, and why?",
+ "分析中…": "Analyzing…",
+ "发送": "Send",
+ "取消": "Cancel",
+ "AI 助手：分析扫描结果，把建议清理的内容放入删除篮": "AI Assistant: analyze scan results and stage suggested items in the delete basket",
+ "填入你自己的模型 API；AI 只能查询扫描结果并把内容放入删除篮，不能执行删除": "Bring your own model API; the AI can only query scan results and stage items in the delete basket, never delete",
+ "AI 助手未启用": "AI assistant is disabled",
+ "未填写 API 密钥": "No API key configured"
+}

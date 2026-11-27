@@ -617,6 +617,14 @@ export function openMachineTab(): void {
   set((x) => ({ tabs: [...x.tabs, tab], active: tab.id }));
 }
 
+/** AI 助手：一个标签，和「本机磁盘」一样复用现有的标签体系。 */
+export function openAgentTab(): void {
+  const existing = get().tabs.find((x) => x.kind === "agent");
+  if (existing) return set({ active: existing.id });
+  const tab: Tab = { id: newTabId(), kind: "agent", viewIds: [], focusedPane: 0, title: t("AI 助手") };
+  set((x) => ({ tabs: [...x.tabs, tab], active: tab.id }));
+}
+
 /** Show a settings page; recorded in the tab's page history (UI-W7-02, UI-W7-03). */
 export function settingsGo(page: SettingsPageId): void {
   const s = get();

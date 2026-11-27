@@ -8,7 +8,7 @@ import Icon from "@/components/ui/Icon.vue";
 import { fmtSize } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import type { IconName } from "@/lib/icons";
-import { activate, closeTab, moveTab, newStartTab, openMachineTab, openSettingsTab, restoreTabOrder } from "@/state/actions";
+import { activate, closeTab, moveTab, newStartTab, openAgentTab, openMachineTab, openSettingsTab, restoreTabOrder } from "@/state/actions";
 import { openHelp } from "@/state/help";
 import { type Tab, useApp } from "@/state/store";
 import { dropIndex } from "@/state/tabOrder";
@@ -38,7 +38,7 @@ function tabState(tab: Tab): { suffix: string; title: string } {
   return { suffix, title: `${tab.title}${suffix}\n${hint}\n${t("拖动可调整顺序")}` };
 }
 
-const tabIcon = (tab: Tab): IconName => (tab.kind === "settings" ? "settings" : tab.kind === "help" ? "info" : tab.kind === "machine" ? "diskGauge" : "drive");
+const tabIcon = (tab: Tab): IconName => (tab.kind === "settings" ? "settings" : tab.kind === "help" ? "info" : tab.kind === "machine" ? "diskGauge" : tab.kind === "agent" ? "command" : "drive");
 
 // UI-MAIN-04: drag a tab sideways to move it; it takes its neighbour's slot once the pointer crosses
 // that tab's middle. Esc puts every tab back where the drag started.
@@ -138,6 +138,9 @@ function endDrag(): void {
     <div class="drag" data-tauri-drag-region />
     <RemoteChip v-if="!native" />
     <UpdateBadge />
+    <button class="title-btn" :aria-label="t('AI 助手')" :title="t('AI 助手：分析扫描结果，把建议清理的内容放入删除篮')" @click="openAgentTab()">
+      <Icon name="command" />
+    </button>
     <button class="title-btn" :aria-label="t('本机磁盘')" :title="t('本机磁盘：每块盘的容量、链路、读写量与健康')" @click="openMachineTab()">
       <Icon name="diskGauge" />
     </button>

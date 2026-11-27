@@ -41,7 +41,7 @@ import { getLang, type Lang, t } from "@/lib/i18n";
 import { storedInspectorWidth } from "@/lib/inspectorWidth";
 import { onThemeChange, themeName } from "@/lib/theme";
 
-export type TabKind = "start" | "scan" | "settings" | "help" | "machine";
+export type TabKind = "start" | "scan" | "settings" | "help" | "machine" | "agent";
 
 export interface Tab {
   id: string;
@@ -89,7 +89,7 @@ export interface ViewData {
 
 export type ConnState = "starting" | "ready" | "lost" | "failed";
 
-export const SETTINGS_PAGES = ["general", "appearance", "treemap", "scan", "classes", "tags", "keys", "advanced", "about"] as const;
+export const SETTINGS_PAGES = ["general", "appearance", "treemap", "scan", "classes", "tags", "keys", "agent", "advanced", "about"] as const;
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number];
 
 /** The page shown when settings open: the last one visited, else 「常规」 (UI-W7-01). */

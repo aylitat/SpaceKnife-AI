@@ -83,6 +83,16 @@ export const PAGES: { id: SettingsPageId; readonly name: string; icon: IconName;
     },
   },
   {
+    id: "agent",
+    get name() {
+      return t("AI 助手");
+    },
+    icon: "command",
+    get note() {
+      return t("填入你自己的模型 API；AI 只能查询扫描结果并把内容放入删除篮，不能执行删除");
+    },
+  },
+  {
     id: "advanced",
     get name() {
       return t("高级");
@@ -106,7 +116,7 @@ export const PAGES: { id: SettingsPageId; readonly name: string; icon: IconName;
 export const GROUPS: SettingsPageId[][] = [
   ["general", "appearance", "treemap"],
   ["scan", "classes", "tags"],
-  ["keys", "advanced", "about"],
+  ["keys", "agent", "advanced", "about"],
 ];
 export const pageName = (id: string): string => PAGES.find((p) => p.id === id)?.name ?? id;
 export const pageOf = (id: string) => PAGES.find((x) => x.id === id) ?? PAGES[0]!;
