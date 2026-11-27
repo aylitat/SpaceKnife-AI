@@ -117,7 +117,12 @@
   - 理由/类别：`inspect_node` 调 `insights::match_node` 取 `title/reason/note/cleanup/command`，调 `ClassMap::active()` 取用户自定义分类；`command` 只作为字段返回，不执行。
   - 已知边界（后续节点补）：① 文件夹归类（folder classes）暂未计入，仅按扩展名；② 标签通过可选 `tags_file` 参数读取，节点 3 接服务端时自动传入真实标签文件路径；③ `find_files` 传 `folder_classes: None`、`tags: None`，即按 SKF 的条件子集评估。
   - 验证方式（由用户执行）：`cargo check -p sk-core`。
-- [ ] **节点 2**：协议类型与配置 —— `sk-protocol/src/agent.rs`（`ProposalItem` 等）、`methods.rs` 加 `agent.ask`/`agent.cancel` + `agent.chunk` 事件、`settings.rs` 加 `Agent` category、registry 加 5 个 Spec、重生成 TS/Schema。
+- [x] **节点 2**：协议类型与配置 —— `sk-protocol/src/agent.rs`（`ProposalItem` 等）、`methods.rs` 加 `agent.ask`/`agent.cancel` + `agent.chunk` 事件、`settings.rs` 加 `Agent` category、registry 加 4 个 Spec、重生成 TS/Schema。
+
+  - 已落地：`sk-protocol/src/agent.rs`（`ProposalItem`、`AgentAskParams`、`AgentAskResult`、`AgentCancelParams`、`AgentChunkEvent` 及 Validate）、`sk-protocol/src/lib.rs` 注册、`methods.rs` 注册 2 方法 + 1 事件、`settings.rs` 加 `Agent` 分类、`sk-core/src/settings/registry.rs` 加 `agent.enabled/endpoint/model/permission` 四个 Spec。
+  - 密钥 `agent.api_key` **故意不进 registry**：它不能按明文落进 `settings.json`，留待节点 3 用私有文件存取。
+  - `agent.permission` 目前只有一个可选项 `basket-add-only`，作为不可绕过的固定值展示，不给 AI 提权入口。
+  - 待用户执行（生成物未在本次改动中重跑）：`cargo run -p sk-protocol --bin gen-ts` 与 `cargo run -p sk-protocol --bin gen-ts -- --schema <文件>`，再把生成的 TS 同步到 `apps/desktop/app/protocol/generated.ts`；验证 `cargo check -p sk-protocol -p sk-core`。
 - [ ] **节点 3**：后端 handler 与 LLM 调用 —— `crates/sk-server/src/handlers/agent.rs` 工具循环、`crates/sk-core/src/agent/llm.rs`（ureq POST + tools，先非流式）、私有 `agent.json` 密钥存取、`agent.ask`/`agent.cancel` 注册。
 - [ ] **节点 4**：应用内 Agent 面板 —— `TabKind`/`actions`/`TitleBar`/`AppShell`/`state/agent.ts`/`AgentPage.vue`、设置页与专用组件、i18n 词条。
 - [ ] **节点 5**：MCP stdio 入口 —— `crates/sk-server/src/cli/mcp/transport.rs` + `tools.rs`，映射同一工具注册表，权限同面板。

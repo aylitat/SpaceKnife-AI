@@ -24,6 +24,7 @@ str_enum! {
         Classes = "classes",
         Tags = "tags",
         Keys = "keys",
+        Agent = "agent",
         Advanced = "advanced",
         About = "about",
     }

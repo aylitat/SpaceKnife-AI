@@ -17,6 +17,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::agent::*;
 use crate::base::{Empty, EmptyResult};
 use crate::classes::*;
 use crate::compare::*;
@@ -275,6 +276,10 @@ methods! {
         "Clear the recents of a scan target and the shared filters.";
     PATH_FORMS / PathFormsMethod = "path.forms"(PathFormsParams) -> PathForms;
         "A node's path four ways (copy path, W5-09…14).";
+    AGENT_ASK / AgentAsk = "agent.ask"(AgentAskParams) -> AgentAskResult;
+        "Ask the configured agent: it may query the scan and stage items in the delete basket, never delete.";
+    AGENT_CANCEL / AgentCancel = "agent.cancel"(AgentCancelParams) -> EmptyResult;
+        "Cancel a running agent request.";
     BASKET_LIST / BasketList = "basket.list"(Empty) -> BasketState;
         "The delete basket (held by the backend, W5).";
     BASKET_ADD / BasketAdd = "basket.add"(BasketAddParams) -> BasketAddResult;
@@ -367,6 +372,8 @@ events! {
         "Load state of a disk for an 'io' subscription (2 Hz).";
     EVENT_BASKET / BasketChanged = "basket.changed"(BasketEvent);
         "The delete basket changed (every session).";
+    EVENT_AGENT_CHUNK / AgentChunk = "agent.chunk"(AgentChunkEvent);
+        "Streamed text of an agent answer.";
     EVENT_OPS_PROGRESS / OpsProgress = "ops.progress"(OpProgressEvent);
         "Progress and results of a file operation.";
     EVENT_COMPARE_PROGRESS / CompareProgress = "compare.progress"(CompareProgressEvent);

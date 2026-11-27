@@ -19,6 +19,7 @@
 
 mod macros;
 
+pub mod agent;
 pub mod base;
 pub mod binary;
 pub mod classes;

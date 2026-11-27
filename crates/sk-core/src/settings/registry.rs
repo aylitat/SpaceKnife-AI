@@ -143,6 +143,18 @@ pub(crate) fn registry() -> Vec<Spec> {
     let i = SettingValue::Int;
     let s = |v: &str| SettingValue::Str(v.to_owned());
     vec![
+        // ------------------------------------------------------------ Agent（AI 助手，权限固定）
+        Spec::new("agent.enabled", C::Agent, "代理", "启用 AI 助手", "填入你自己的模型 API 后，AI 只能查询扫描结果并把内容放入删除篮，不能执行删除", Switch, b(false))
+            .syn(&["agent", "ai", "llm", "助手"]),
+        Spec::new("agent.endpoint", C::Agent, "连接", "API 地址", "OpenAI 兼容的 /chat/completions 地址，例如 https://api.example.com/v1", Text, s(""))
+            .depends("agent.enabled")
+            .syn(&["endpoint", "url", "api"]),
+        Spec::new("agent.model", C::Agent, "连接", "模型名称", "例如 gpt-4o-mini", Text, s(""))
+            .depends("agent.enabled")
+            .syn(&["model", "模型"]),
+        Spec::new("agent.permission", C::Agent, "权限", "AI 权限", "固定为「仅放入删除篮」：AI 无法执行删除、清空或移除篮中内容", Segmented, s("basket-add-only"))
+            .opts(&[("basket-add-only", "仅放入删除篮")])
+            .depends("agent.enabled"),
         // ------------------------------------------------------------ 常规
         Spec::new("general.language", C::General, "语言", "界面语言", "切换后全部文字、日期与数字格式立即更换", Segmented, s("system"))
             .opts(&[("system", "跟随系统"), ("zh-CN", "简体中文"), ("en", "English")])
