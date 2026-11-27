@@ -3,7 +3,7 @@
 //! 权限：只有 `basket_add` 是写工具；`basket.execute` 等删除操作从未注册，模型幻觉出来也会被拦截。
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -28,8 +28,8 @@ const SYSTEM_PROMPT: &str = "你是 SpaceKnife 的磁盘清理助手。只能使
 cleanup=safe 表示可安全清理；tool/review/keep 只解释理由、不要入篮。command 字段只展示给用户，不要执行。";
 
 /// request_id → 取消通知的发送端。
-static CANCELS: Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>> =
-    Mutex::new(HashMap::new());
+static CANCELS: LazyLock<Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// 把 `inspect_node` 的结果转成提案；其它工具结果忽略。
 fn collect(result: &Value, proposals: &mut Vec<ProposalItem>) {
