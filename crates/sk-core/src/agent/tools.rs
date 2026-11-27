@@ -52,13 +52,15 @@ pub enum Tool {
     InspectNode,
     /// 查看删除篮里已暂存的内容（只读）。
     BasketView,
+    /// 对比两个快照，列出增长最多的项（只读）。
+    CompareGrowth,
     /// 唯一的写操作：把节点放入删除篮。
     BasketAdd,
 }
 
 impl Tool {
     /// 注册表中的全部工具。
-    pub const ALL: [Tool; 9] = [
+    pub const ALL: [Tool; 10] = [
         Tool::ListSnapshots,
         Tool::OpenScan,
         Tool::ScanSummary,
@@ -67,6 +69,7 @@ impl Tool {
         Tool::FindByPath,
         Tool::InspectNode,
         Tool::BasketView,
+        Tool::CompareGrowth,
         Tool::BasketAdd,
     ];
 
@@ -81,6 +84,7 @@ impl Tool {
             Tool::FindByPath => "find_by_path",
             Tool::InspectNode => "inspect_node",
             Tool::BasketView => "basket_view",
+            Tool::CompareGrowth => "compare_growth",
             Tool::BasketAdd => "basket_add",
         }
     }
@@ -138,6 +142,11 @@ impl Tool {
                 "description": "查看删除篮里已暂存的项（只读，不改变任何文件）：路径、大小、占用、状态与说明，以及可释放空间。用于避免重复入篮、回答篮里有什么。",
                 "parameters": {"type":"object","properties":{},"additionalProperties":false}
             }),
+            Tool::CompareGrowth => json!({
+                "name": self.name(),
+                "description": "对比两个快照，列出增长最多的项（只读）：绝对路径、增长量、变化前后占用、状态、理由。用 list_snapshots 拿两个快照路径传 base 与 target。要入篮时先用 find_by_path 在目标扫描里定位节点，再 basket_add。",
+                "parameters": {"type":"object","properties":{"base":{"type":"string","description":"基准快照 .sks 路径"},"target":{"type":"string","description":"目标快照 .sks 路径"},"limit":{"type":"integer","description":"返回条数，默认 15，上限 200"}},"required":["base","target"],"additionalProperties":false}
+            }),
             Tool::BasketAdd => json!({
                 "name": self.name(),
                 "description": "把节点放入删除篮（暂存，不删除任何文件）。受保护路径会被自动拒绝。这是 AI 唯一被允许的写操作。",
@@ -166,6 +175,7 @@ pub fn dispatch(ctx: &AgentContext, tool: Tool, args: &Value) -> ToolOutput {
         Tool::FindByPath => super::ops::find_by_path(ctx, args),
         Tool::InspectNode => super::ops::inspect_node(ctx, args),
         Tool::BasketView => super::ops::basket_view(ctx, args),
+        Tool::CompareGrowth => super::ops::compare_growth(ctx, args),
         Tool::BasketAdd => super::ops::basket_add(ctx, args),
     }
 }

@@ -127,9 +127,11 @@
   - 已落地：`sk-protocol/src/agent.rs` 加 `AgentExportParams`（proposals/format/path）+ `AgentExportResult`，`methods.rs` 加 `agent.export`；`sk-core/src/agent/export.rs` 实现 `write_proposals`（CSV 带 BOM/CRLF、JSON 数组、HTML 自包含报告，列专门针对提案：路径/大小/类别/标签/建议/理由/命令；不含删除执行信息）；`handlers/agent.rs` 注册 `agent.export`（写入放 `compute::blocking`）。前端 `state/agent.ts` 加 `exportReport`，`AgentPage.vue` 提案区加格式下拉 + 导出按钮，复用 `window.sk.dialog.saveFile` / `showItemInFolder`；`locales/en/agent.json` 补词条。
   - 导出列与文件树导出（`CSV_COLUMNS` 12 列）分开，提案理由/类别专门成列。
   - 验证（由用户执行）：`cargo check -p sk-core -p sk-protocol -p sk-server`；Agent 面板导出 HTML/CSV/JSON，检查内容含路径、大小、类别、理由，且不含删除执行操作。
-- [ ] **6.4 基于快照对比的「增长项」提案**：让 AI 用 W6 对比数据找出增长最多的项作为清理候选。
-  - 依赖 `compare.*` 协议与 `sk-core` 对比模块；新增工具或复用 `inspect_node` 传对比节点。
-  - 验证：对比两个快照后，AI 能列出增长项并给出理由，入篮仍走 `basket_add`。
+- [x] **6.4 基于快照对比的「增长项」提案**：让 AI 用 W6 对比数据找出增长最多的项作为清理候选。
+  - 已落地：新增第 10 个只读工具 `compare_growth`（`tools.rs` 注册表/`name`/`schema`/`dispatch`，`ops.rs` 实现）。实现走进程内 `sk_core::diff::compare_with(base.read(), target.read(), CompareOptions::default())`，再 `tree.changes(Direction::Grow, limit, 0, None, DOMINANT, MINOR)` 取全局增长项（按增长量降序），每项带绝对路径、kind/status、growth/delta、变化前后大小、members 与 insights 理由（`active_rules().match_path`）。两个快照路径来自 `list_snapshots`。
+  - 入篮仍是两步：`compare_growth` 给出路径 → AI 用 `find_by_path` 在目标扫描里定位 live 节点 id → `basket_add`。对比单元的 `node` 是 change-tree 编号，不能直接当 live id，故不直接入篮。
+  - 只读，不碰 `basket.execute`。
+  - 验证（由用户执行）：`cargo check -p sk-core -p sk-server`；对话中给两个快照路径，AI 列出增长项与理由；对其中一项用 `find_by_path` + `basket_add` 入篮。
 
 ## 9. 验收
 

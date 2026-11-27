@@ -231,6 +231,61 @@ pub fn inspect_node(ctx: &AgentContext, args: &Value) -> ToolOutput {
     Ok(info)
 }
 
+/// 对比两个快照，列出增长最多的项（只读，进程内计算，不碰删除篮）。
+pub fn compare_growth(_ctx: &AgentContext, args: &Value) -> ToolOutput {
+    use crate::diff::{self, CompareOptions, Direction, DOMINANT, MINOR};
+
+    let base = s(args, "base")?;
+    let target = s(args, "target")?;
+    let limit = opt_u(args, "limit", 15).min(200) as usize;
+
+    let base_path = PathBuf::from(&base);
+    let target_path = PathBuf::from(&target);
+    let (base_store, _) = sk_store::snapshot::load(&base_path)
+        .map_err(|e| ToolError::Snapshot(format!("base: {e}")))?;
+    let (target_store, _) = sk_store::snapshot::load(&target_path)
+        .map_err(|e| ToolError::Snapshot(format!("target: {e}")))?;
+
+    let base_view = base_store.read();
+    let target_view = target_store.read();
+    let tree = diff::compare_with(&base_view, &target_view, CompareOptions::default())
+        .map_err(|e| ToolError::BadArg(format!("对比失败: {e}")))?;
+    // scope=0、amount=None：全局增长项，按增长量降序。
+    let changes = tree.changes(Direction::Grow, limit, 0, None, DOMINANT, MINOR);
+
+    let rules = crate::insights::active_rules();
+    let items: Vec<Value> = changes
+        .iter()
+        .map(|c| {
+            let reason = rules
+                .match_path(&c.path, c.kind, Some(c.target_alloc), None)
+                .map(|i| i.reason)
+                .unwrap_or_default();
+            json!({
+                "path": c.path,
+                "kind": format!("{:?}", c.kind).to_lowercase(),
+                "status": format!("{:?}", c.status).to_lowercase(),
+                "growth": c.amount,
+                "delta": c.delta,
+                "base_alloc": c.base_alloc,
+                "target_alloc": c.target_alloc,
+                "base_size": c.base_size,
+                "target_size": c.target_size,
+                "members": c.members,
+                "reason": reason,
+            })
+        })
+        .collect();
+    let total_growth: i64 = changes.iter().map(|c| c.amount).sum();
+    Ok(json!({
+        "base": base,
+        "target": target,
+        "total_growth": total_growth,
+        "count": items.len(),
+        "items": items,
+    }))
+}
+
 /// 查看删除篮里已暂存的项（只读，不改变任何文件）。
 pub fn basket_view(ctx: &AgentContext, _args: &Value) -> ToolOutput {
     let basket = ctx.basket();
