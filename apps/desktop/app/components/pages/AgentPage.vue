@@ -8,7 +8,7 @@ import { fmtSize } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { RpcError } from "@/protocol/rpc";
 import { openSettingsTab } from "@/state/actions";
-import { agent } from "@/state/agent";
+import { agent, type AgentProposal } from "@/state/agent";
 import { activeTab, set, toast, useApp } from "@/state/store";
 
 // 侧栏使用时由扫描页传入 scanId；独立标签页时回退到当前活动标签。
@@ -20,6 +20,7 @@ const exportFormat = ref("html");
 const inSidebar = computed(() => props.scanId !== undefined);
 const body = ref<HTMLElement | null>(null);
 const showGuide = ref(false);
+const showHistory = ref(false);
 
 /** 示例问法，点击直接填入并发送。 */
 const examples = computed(() => [
@@ -39,7 +40,7 @@ function scrollToEnd(): void {
     if (el) el.scrollTop = el.scrollHeight;
   });
 }
-watch(() => [agent.messages.value.length, agent.streaming.value, agent.proposals.value.length], scrollToEnd);
+watch(() => [agent.messages.value.length, agent.streaming.value, agent.currentId.value], scrollToEnd);
 
 /** 用示例问法提问。 */
 function askExample(text: string): void {
@@ -47,9 +48,35 @@ function askExample(text: string): void {
   send();
 }
 
-/** 把当前提案导出到用户选定的文件。 */
-async function exportProposals(): Promise<void> {
-  if (!agent.proposals.value.length) return;
+/** 把一组卡片手动放入删除篮。 */
+async function stage(items: AgentProposal[]): Promise<void> {
+  if (!scanId.value) return;
+  try {
+    const n = await agent.addToBasket(scanId.value, items);
+    toast(n ? t("已加入删除篮 {n} 项", { n: String(n) }) : t("没有可加入的项"));
+  } catch (err) {
+    toast(err instanceof RpcError ? err.message : String(err));
+  }
+}
+
+/** 按类别分组一条消息的卡片。 */
+function groups(list: AgentProposal[]): { name: string; items: AgentProposal[] }[] {
+  const map = new Map<string, AgentProposal[]>();
+  for (const p of list) {
+    const key = p.class_name || p.class_id || t("其他");
+    map.set(key, [...(map.get(key) ?? []), p]);
+  }
+  return [...map.entries()].map(([name, items]) => ({ name, items }));
+}
+
+/** 历史会话的时间文本。 */
+function when(ms: number): string {
+  return new Date(ms).toLocaleString();
+}
+
+/** 把一组卡片导出到用户选定的文件。 */
+async function exportProposals(list: AgentProposal[]): Promise<void> {
+  if (!list.length) return;
   const ext = exportFormat.value;
   const path = await window.sk.dialog.saveFile({
     title: t("导出清理提案"),
@@ -58,7 +85,7 @@ async function exportProposals(): Promise<void> {
   });
   if (!path) return;
   try {
-    const bytes = await agent.exportReport(ext, path);
+    const bytes = await agent.exportReport(list, ext, path);
     toast(t("已导出 {size}", { size: fmtSize(bytes, true) }));
     window.sk.shell.showItemInFolder(path);
   } catch (err) {
@@ -98,8 +125,11 @@ function tone(confidence: string): string {
         <button class="icon-btn small" :aria-label="t('设置 API')" :title="t('设置 API')" @click="openSettingsTab('agent')">
           <Icon name="settings" />
         </button>
-        <button class="icon-btn small" :aria-label="t('清空会话')" :title="t('清空会话')" :disabled="!agent.messages.value.length" @click="agent.clear()">
-          <Icon name="refresh" />
+        <button class="icon-btn small" :aria-label="t('历史会话')" :title="t('历史会话')" :aria-pressed="showHistory" @click="showHistory = !showHistory">
+          <Icon name="clock" />
+        </button>
+        <button class="icon-btn small" :aria-label="t('新会话')" :title="t('新会话（旧会话保留在历史中）')" :disabled="!agent.messages.value.length || agent.busy.value" @click="agent.clear(); showHistory = false">
+          <Icon name="plus" />
         </button>
         <button v-if="inSidebar" class="icon-btn small" :aria-label="t('关闭 AI 助手')" :title="t('关闭 AI 助手')" @click="set({ agentOpen: false })">
           <Icon name="sidebar" />
@@ -122,46 +152,62 @@ function tone(confidence: string): string {
         </div>
       </section>
 
-      <div v-for="(m, i) in agent.messages.value" :key="i" :class="['bubble', m.role]">
-        <div v-if="m.text" class="text">{{ m.text }}</div>
-      </div>
+      <section v-if="showHistory" class="history">
+        <h2>{{ t("历史会话") }}</h2>
+        <p v-if="!agent.sessions.value.length" class="notice">{{ t("暂无历史") }}</p>
+        <div v-for="s in agent.sessions.value" :key="s.id" :class="['history-item', { on: s.id === agent.currentId.value }]">
+          <button class="history-open" @click="agent.open(s.id); showHistory = false">
+            <span class="history-title">{{ s.title || t("新会话") }}</span>
+            <span class="history-time">{{ when(s.updated) }} · {{ s.messages.length }}</span>
+          </button>
+          <button class="icon-btn small" :aria-label="t('删除此聊天记录')" :title="t('删除此聊天记录（不影响文件）')" @click="agent.remove(s.id)">
+            <Icon name="close" />
+          </button>
+        </div>
+      </section>
+
+      <template v-for="(m, i) in agent.messages.value" :key="i">
+        <div :class="['bubble', m.role, { failed: m.error }]">
+          <div v-if="m.text" class="text">{{ m.text }}</div>
+        </div>
+        <section v-if="m.proposals?.length" class="proposals">
+          <div class="proposals-head">
+            <h2>{{ t("候选清单 {n} 项", { n: String(m.proposals.length) }) }}</h2>
+            <div class="export">
+              <button class="ghost tiny" :disabled="!scanId || m.proposals.every((p) => p.staged || p.node == null)" @click="stage(m.proposals.filter((p) => p.cleanup === 'safe'))">{{ t("安全项全部入篮") }}</button>
+              <select v-model="exportFormat" :aria-label="t('导出格式')">
+                <option value="html">HTML</option>
+                <option value="csv">CSV</option>
+                <option value="json">JSON</option>
+              </select>
+              <button class="ghost tiny" @click="exportProposals(m.proposals)">{{ t("导出") }}</button>
+            </div>
+          </div>
+          <div v-for="group in groups(m.proposals)" :key="group.name" class="group">
+            <h3>{{ group.name }} <span class="count">{{ group.items.length }}</span></h3>
+            <article v-for="p in group.items" :key="p.path" class="item">
+              <code :title="p.path">{{ p.path }}</code>
+              <div class="meta">
+                <span class="size">{{ fmtSize(p.alloc, true) }}</span>
+                <span :class="['tone', tone(p.confidence)]">{{ p.confidence }}</span>
+                <span v-if="p.staged" class="staged">{{ t("已入篮") }}</span>
+                <button v-else class="ghost tiny add" :disabled="!scanId || p.node == null" @click="stage([p])">{{ t("加入删除篮") }}</button>
+              </div>
+              <p v-if="p.reason || p.note" class="reason">{{ p.reason || p.note }}</p>
+              <p v-if="p.command" class="command"><code>{{ p.command }}</code> · {{ t("仅展示，不会执行") }}</p>
+              <p v-if="p.refuse_reason" class="refuse">{{ p.refuse_reason }}</p>
+            </article>
+          </div>
+        </section>
+      </template>
       <div v-if="agent.busy.value" class="bubble assistant">
         <div class="text">{{ agent.streaming.value || t("分析中…") }}</div>
       </div>
-      <div v-if="agent.error.value" class="error">{{ agent.error.value }}</div>
-
-      <section v-if="agent.grouped.value.length" class="proposals">
-        <div class="proposals-head">
-          <h2>{{ t("预删除方案") }}</h2>
-          <div class="export">
-            <select v-model="exportFormat" :aria-label="t('导出格式')">
-              <option value="html">HTML</option>
-              <option value="csv">CSV</option>
-              <option value="json">JSON</option>
-            </select>
-            <button class="ghost tiny" @click="exportProposals()">{{ t("导出") }}</button>
-          </div>
-        </div>
-        <div v-for="group in agent.grouped.value" :key="group.name" class="group">
-          <h3>{{ group.name }} <span class="count">{{ group.items.length }}</span></h3>
-          <article v-for="p in group.items" :key="p.path" class="item">
-            <code :title="p.path">{{ p.path }}</code>
-            <div class="meta">
-              <span class="size">{{ fmtSize(p.alloc, true) }}</span>
-              <span :class="['tone', tone(p.confidence)]">{{ p.confidence }}</span>
-              <span v-if="p.staged" class="staged">{{ t("已入篮") }}</span>
-            </div>
-            <p v-if="p.reason || p.note" class="reason">{{ p.reason || p.note }}</p>
-            <p v-if="p.command" class="command"><code>{{ p.command }}</code> · {{ t("仅展示，不会执行") }}</p>
-            <p v-if="p.refuse_reason" class="refuse">{{ p.refuse_reason }}</p>
-          </article>
-        </div>
-      </section>
     </div>
 
     <footer class="composer">
-      <div v-if="agent.staged.value" class="summary">
-        {{ t("已暂存 {n} 项 · 可释放 {size}", { n: String(agent.staged.value), size: fmtSize(agent.freeable.value, true) }) }}
+      <div class="summary">
+        <span>{{ t("真实删除只能在删除篮中手动执行") }}</span>
         <button class="link" @click="set({ basketOpen: true, agentOpen: false })">{{ t("打开删除篮") }}</button>
       </div>
       <div class="input-box">
@@ -236,6 +282,18 @@ function tone(confidence: string): string {
 .reason, .command, .refuse { font-size: var(--sk-font-size-small); color: var(--sk-color-text-secondary); margin: 4px 0 0; }
 .command code { font-family: var(--sk-font-family-mono); color: var(--sk-color-accent-default); }
 .refuse { color: var(--sk-color-status-danger); }
+.meta .add { margin-left: auto; }
+.bubble.failed .text { color: var(--sk-color-status-danger); }
+.history h2 { font-size: 13px; margin: 0 0 6px; }
+.history-item { display: flex; align-items: center; gap: 4px; border-radius: var(--sk-radius-md); }
+.history-item.on { background: var(--sk-color-bg-active); }
+.history-open {
+  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 4px 6px;
+  border: 0; background: transparent; color: var(--sk-color-text-primary); text-align: left;
+}
+.history-open:hover { background: var(--sk-color-bg-hover); }
+.history-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sk-font-size-small); }
+.history-time { font-size: 11px; color: var(--sk-color-text-tertiary); }
 .composer { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-top: 1px solid var(--sk-color-line-subtle); }
 .summary { display: flex; justify-content: space-between; gap: 8px; font-size: var(--sk-font-size-small); color: var(--sk-color-text-secondary); }
 .input-box {

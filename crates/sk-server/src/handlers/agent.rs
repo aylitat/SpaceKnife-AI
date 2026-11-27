@@ -59,6 +59,8 @@ fn collect(result: &Value, proposals: &mut Vec<ProposalItem>) {
     }
     .to_owned();
     proposals.push(ProposalItem {
+        node: result["id"].as_u64().and_then(|n| u32::try_from(n).ok()),
+        generation: None,
         path: path.to_owned(),
         name: result["name"].as_str().unwrap_or("").to_owned(),
         size: result["size"].as_i64().unwrap_or(0),
@@ -84,13 +86,19 @@ fn run_agent(
     key: String,
     model: String,
     question: String,
+    history: Vec<sk_protocol::agent::AgentHistoryMessage>,
     request_id: String,
     mut cancel: tokio::sync::oneshot::Receiver<()>,
 ) -> RpcResult<AgentAskResult> {
-    let mut messages = vec![
-        json!({"role": "system", "content": SYSTEM_PROMPT}),
-        json!({"role": "user", "content": question}),
-    ];
+    let mut messages = vec![json!({"role": "system", "content": SYSTEM_PROMPT})];
+    // 历史轮次只取最近 20 条，且只接受 user/assistant 两种角色。
+    let skip = history.len().saturating_sub(20);
+    for h in history.into_iter().skip(skip) {
+        if (h.role == "user" || h.role == "assistant") && !h.text.is_empty() {
+            messages.push(json!({"role": h.role, "content": h.text}));
+        }
+    }
+    messages.push(json!({"role": "user", "content": question}));
     let tools = agent::schemas();
     let mut proposals: Vec<ProposalItem> = Vec::new();
     let mut text = String::new();
@@ -178,6 +186,7 @@ async fn ask(call: Call, p: AgentAskParams) -> RpcResult<AgentAskResult> {
     CANCELS.lock().insert(request_id.clone(), tx);
 
     let ctx = AgentContext::with_basket(call.server.ops.basket.clone());
+    let history = p.history;
     let mut question = p.text;
     // 把当前已打开的扫描挂到上下文，并把 scan_id 告诉模型；否则模型只能去 list_snapshots 盲找。
     if let Some(id) = p.scan_id.as_deref().filter(|s| !s.is_empty())
@@ -196,12 +205,15 @@ async fn ask(call: Call, p: AgentAskParams) -> RpcResult<AgentAskResult> {
     let request_key = request_id.clone();
     let result = crate::compute::blocking(move || {
         run_agent(
-            server, ctx, endpoint, key, model, question, request_id, rx,
+            server, ctx, endpoint, key, model, question, history, request_id, rx,
         )
     })
     .await;
     CANCELS.lock().remove(&request_key);
-    result?
+    let answer = result??;
+    // AI 可能通过 basket_add 改动了删除篮：广播 basket.changed，删除篮页面才会刷新。
+    call.server.ops.broadcast(&call.server).await?;
+    Ok(answer)
 }
 
 /// 取消一次提问。

@@ -10,6 +10,12 @@ use crate::validate::{self as v, Validate, ValidationResult};
 /// AI 给出的一条预删除提案（原因与类别来自 insights 规则与文件分类表）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ProposalItem {
+    /// 节点编号（前端手动入篮用）。
+    #[serde(default)]
+    pub node: Option<u32>,
+    /// 节点编号所属的树代次（入篮时校验）。
+    #[serde(default)]
+    pub generation: Option<u64>,
     /// 完整路径。
     pub path: String,
     /// 显示名。
@@ -57,6 +63,18 @@ pub struct AgentAskParams {
     /// 当前选中的节点（可选）。
     #[serde(default)]
     pub node: Option<u32>,
+    /// 之前的对话轮次（按时间顺序），让模型理解「这些」等指代。
+    #[serde(default)]
+    pub history: Vec<AgentHistoryMessage>,
+}
+
+/// 一条历史对话消息。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentHistoryMessage {
+    /// `user` 或 `assistant`。
+    pub role: String,
+    /// 消息文本。
+    pub text: String,
 }
 
 impl Validate for AgentAskParams {
