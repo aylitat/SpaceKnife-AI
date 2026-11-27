@@ -59,6 +59,16 @@ const grouped = computed(() => {
 
 let sequence = 0;
 
+/**
+ * 取一个绑定了实例的方法，避免解构后丢失 this（方法内部用到 this.callRaw 等）。
+ * 协议生成物尚未重生成，agent.* 方法不在 Methods 类型里，故用显式转换。
+ */
+function rpc<T extends (...args: never[]) => unknown>(name: "call" | "on" | "notify"): T {
+  const instance = client();
+  const method = (instance as unknown as Record<string, (...args: never[]) => unknown>)[name];
+  return method.bind(instance) as T;
+}
+
 /** 发起一次提问；流式文本通过 agent.chunk 更新。 */
 async function ask(text: string, scanId?: string, node?: number): Promise<void> {
   if (busy.value || !text.trim()) return;
@@ -68,8 +78,8 @@ async function ask(text: string, scanId?: string, node?: number): Promise<void> 
   messages.value.push({ role: "user", text });
   const requestId = `agent-${++sequence}`;
 
-  const on = client().on as unknown as (e: string, h: (p: unknown) => void) => () => void;
-  const call = client().call as unknown as (m: string, p: unknown) => Promise<unknown>;
+  const on = rpc<(e: string, h: (p: unknown) => void) => () => void>("on");
+  const call = rpc<(m: string, p: unknown) => Promise<unknown>>("call");
   let off = () => {};
   try {
     off = on("agent.chunk", (raw) => {
@@ -97,25 +107,25 @@ async function ask(text: string, scanId?: string, node?: number): Promise<void> 
 
 /** 是否已配置 API 密钥（只回布尔值，密钥本身不回传）。 */
 async function hasKey(): Promise<boolean> {
-  const call = client().call as unknown as (m: string, p: unknown) => Promise<{ has_key: boolean }>;
+  const call = rpc<(m: string, p: unknown) => Promise<{ has_key: boolean }>>("call");
   return (await call("agent.has_key", {})).has_key;
 }
 
 /** 保存 API 密钥（明文只在本次请求里传给后端私有文件）。 */
 async function setKey(key: string): Promise<void> {
-  const call = client().call as unknown as (m: string, p: unknown) => Promise<unknown>;
+  const call = rpc<(m: string, p: unknown) => Promise<unknown>>("call");
   await call("agent.set_key", { key });
 }
 
 /** 清除已保存的 API 密钥。 */
 async function clearKey(): Promise<void> {
-  const call = client().call as unknown as (m: string, p: unknown) => Promise<unknown>;
+  const call = rpc<(m: string, p: unknown) => Promise<unknown>>("call");
   await call("agent.clear_key", {});
 }
 
 /** 把当前提案导出成 CSV / JSON / HTML 文件（返回写入字节数）。 */
 async function exportReport(format: string, path: string): Promise<number> {
-  const call = client().call as unknown as (m: string, p: unknown) => Promise<{ bytes: number }>;
+  const call = rpc<(m: string, p: unknown) => Promise<{ bytes: number }>>("call");
   const r = await call("agent.export", {
     proposals: proposals.value,
     format,
@@ -127,7 +137,7 @@ async function exportReport(format: string, path: string): Promise<number> {
 /** 取消正在进行的提问。 */
 function cancel(): void {
   if (!busy.value) return;
-  const notify = client().notify as unknown as (m: string, p: unknown) => void;
+  const notify = rpc<(m: string, p: unknown) => void>("notify");
   notify("agent.cancel", { request_id: `agent-${sequence}` });
 }
 
