@@ -1,0 +1,38 @@
+# Python (tools/*.py, tests/parity: uv run)
+__pycache__/
+*.py[cod]
+.venv/
+
+# Rust
+target/
+target-*/
+
+# Node (apps/desktop, site)
+node_modules/
+dist/
+!design/build/
+*.tsbuildinfo
+
+# Nuxt / Tauri (apps/desktop)
+.nuxt/
+.output/
+apps/desktop/src-tauri/gen/
+
+# Electron shell (apps/electron-shell): electron-vite's build
+apps/electron-shell/out/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local tooling
+.claude/settings.local.json
+
+# Third-party reference binary (kept locally for compatibility testing, not redistributed)
+/SpaceSniffer.exe
+
+# Profiler output
+/prof*.out
+*.pdb
