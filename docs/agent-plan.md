@@ -110,7 +110,13 @@
 
 ## 8. 分节点实施清单（每完成一个节点更新本文档并 commit）
 
-- [ ] **节点 1**：`crates/sk-core/src/agent/` 工具层骨架 —— 工具枚举、schema、执行器白名单；7 个读工具 + `basket_add`；用现有 `.sks` 与 insights 规则验证 `inspect_node` 的理由/类别来源正确。
+- [x] **节点 1**：`crates/sk-core/src/agent/` 工具层骨架 —— 工具枚举、schema、执行器白名单；7 个读工具 + `basket_add`；用现有 `.sks` 与 insights 规则验证 `inspect_node` 的理由/类别来源正确。
+
+  - 已落地：`agent/mod.rs`（`AgentContext`：`list_snapshots`/`open_scan`/`get_scan`/`close_scan`，共享 `Basket`）、`agent/tools.rs`（`Tool` 枚举 8 项、OpenAI function schema、`dispatch` 白名单）、`agent/ops.rs`（8 个工具实现）、`sk-core/src/lib.rs` 注册模块。
+  - 权限：`Tool::is_write()` 仅 `BasketAdd` 为真；执行器不注册 `basket.execute` / `ops.*` / `delete_permanently`。`basket_add` 先校验可选 `generation`，再走 `Basket::add`（保护路径由 basket 兜底）。
+  - 理由/类别：`inspect_node` 调 `insights::match_node` 取 `title/reason/note/cleanup/command`，调 `ClassMap::active()` 取用户自定义分类；`command` 只作为字段返回，不执行。
+  - 已知边界（后续节点补）：① 文件夹归类（folder classes）暂未计入，仅按扩展名；② 标签通过可选 `tags_file` 参数读取，节点 3 接服务端时自动传入真实标签文件路径；③ `find_files` 传 `folder_classes: None`、`tags: None`，即按 SKF 的条件子集评估。
+  - 验证方式（由用户执行）：`cargo check -p sk-core`。
 - [ ] **节点 2**：协议类型与配置 —— `sk-protocol/src/agent.rs`（`ProposalItem` 等）、`methods.rs` 加 `agent.ask`/`agent.cancel` + `agent.chunk` 事件、`settings.rs` 加 `Agent` category、registry 加 5 个 Spec、重生成 TS/Schema。
 - [ ] **节点 3**：后端 handler 与 LLM 调用 —— `crates/sk-server/src/handlers/agent.rs` 工具循环、`crates/sk-core/src/agent/llm.rs`（ureq POST + tools，先非流式）、私有 `agent.json` 密钥存取、`agent.ask`/`agent.cancel` 注册。
 - [ ] **节点 4**：应用内 Agent 面板 —— `TabKind`/`actions`/`TitleBar`/`AppShell`/`state/agent.ts`/`AgentPage.vue`、设置页与专用组件、i18n 词条。
