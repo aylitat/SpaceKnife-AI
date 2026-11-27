@@ -1,6 +1,6 @@
 # Agent 操作层方案：让 AI 基于扫描结果提出预删除方案
 
-> 状态：节点 1–4 已完成并**编译运行验证通过**；节点 6 待开发。
+> 状态：节点 1–4 与节点 6（6.1–6.4）全部完成；每个节点均已 commit。节点 1–4 已由用户确认编译运行正常，节点 6 待用户跑 `cargo check` 验证。
 > 关联文档：[protocol.md](protocol.md)、[insights.md](insights.md)、[manage.md](manage.md)、[filter-syntax.md](filter-syntax.md)、[settings 相关](../crates/sk-core/src/settings/registry.rs)
 
 ## 0. 铁律（开发前必读）
@@ -44,7 +44,7 @@
                         .sks 快照 / 删除篮（应用内共享实例）
 ```
 
-## 4. 工具层（当前 8 个工具）
+## 4. 工具层（当前 10 个工具）
 
 | 工具 | 类型 | 参数 | 底层复用 |
 |---|---|---|---|
@@ -55,9 +55,11 @@
 | `find_files` | 读 | `scan_id, filter`(SKF), sort, limit | `sk_core::filter::engine` |
 | `find_by_path` | 读 | `scan_id, path` | 路径→节点 |
 | `inspect_node` | 读 | `scan_id, node/path` | `insights::match_node` + `ClassMap` + `TagStore::of` |
+| `basket_view` | 读 | 无 | `Basket::items()` / `freeable()` |
+| `compare_growth` | 读 | `base, target, limit?` | `sk_core::diff::compare_with` + `changes(Direction::Grow, ...)` |
 | `basket_add` | 写（唯一） | `scan_id, nodes, generation?` | `Basket::add`（`basket.rs:722`） |
 
-节点 6 将新增第 9 个只读工具 `basket_view`（见 6.1）。
+`basket_view` / `compare_growth` 均为节点 6 新增的只读工具（见 6.1 / 6.4）。
 
 `inspect_node` 是「理由 + 类别」的事实来源，一次返回：
 
