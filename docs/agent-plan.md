@@ -1,6 +1,7 @@
 # Agent 操作层方案：让 AI 基于扫描结果提出预删除方案
 
 > 状态：节点 1–4 与节点 6（6.1–6.4）全部完成；每个节点均已 commit。节点 1–4 已由用户确认编译运行正常，节点 6 待用户跑 `cargo check` 验证。
+> 补充修复：密钥此前只存私有文件、前端无输入入口（AI 助手无 key 不可用）；已加 `agent.set_key`/`has_key`/`clear_key` 协议方法与设置页 `AgentKey.vue` 密码输入框，密钥仍不回传。
 > 关联文档：[protocol.md](protocol.md)、[insights.md](insights.md)、[manage.md](manage.md)、[filter-syntax.md](filter-syntax.md)、[settings 相关](../crates/sk-core/src/settings/registry.rs)
 
 ## 0. 铁律（开发前必读）
@@ -87,7 +88,7 @@
 ## 6. 关键实现落点（已完成，备查）
 
 - 配置：`sk-protocol/src/settings.rs` 加 `SettingCategory::Agent`；`sk-core/src/settings/registry.rs` 加 4 个 Spec（`agent.enabled/endpoint/model/permission`）；前端 `store.ts`/`settingsPages.ts` 加页。
-- API key：单独存 `config_dir()/agent.json`（Unix 0600 临时文件 + 原子重命名），不进 `settings.json`、不随 `settings.get` 下发。
+- API key：单独存 `config_dir()/agent.json`（Unix 0600 临时文件 + 原子重命名），不进 `settings.json`、不随 `settings.get` 下发。前端通过 `agent.set_key` / `agent.has_key` / `agent.clear_key` 三个协议方法管理（见下）：`has_key` 只回布尔值，密钥绝不回传。设置页 `AgentKey.vue` 提供密码输入框 + 保存/清除按钮。
 - LLM 调用放后端：`sk-core/src/agent/llm.rs` 用 ureq 3 POST `/chat/completions` + tools。
 - 协议：`agent.ask`/`agent.cancel` 方法 + `agent.chunk` 事件（`sk-protocol/src/methods.rs`）。
 - handler：`sk-server/src/handlers/agent.rs` 工具循环（最多 8 轮），收集提案，广播 `agent.chunk`。

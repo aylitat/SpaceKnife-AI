@@ -95,6 +95,24 @@ async function ask(text: string, scanId?: string, node?: number): Promise<void> 
   }
 }
 
+/** 是否已配置 API 密钥（只回布尔值，密钥本身不回传）。 */
+async function hasKey(): Promise<boolean> {
+  const call = client().call as unknown as (m: string, p: unknown) => Promise<{ has_key: boolean }>;
+  return (await call("agent.has_key", {})).has_key;
+}
+
+/** 保存 API 密钥（明文只在本次请求里传给后端私有文件）。 */
+async function setKey(key: string): Promise<void> {
+  const call = client().call as unknown as (m: string, p: unknown) => Promise<unknown>;
+  await call("agent.set_key", { key });
+}
+
+/** 清除已保存的 API 密钥。 */
+async function clearKey(): Promise<void> {
+  const call = client().call as unknown as (m: string, p: unknown) => Promise<unknown>;
+  await call("agent.clear_key", {});
+}
+
 /** 把当前提案导出成 CSV / JSON / HTML 文件（返回写入字节数）。 */
 async function exportReport(format: string, path: string): Promise<number> {
   const call = client().call as unknown as (m: string, p: unknown) => Promise<{ bytes: number }>;
@@ -135,4 +153,7 @@ export const agent = {
   cancel,
   clear,
   exportReport,
+  hasKey,
+  setKey,
+  clearKey,
 };

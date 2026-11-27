@@ -19,5 +19,13 @@
  "导出清理提案": "Export cleanup proposals",
  "导出提案": "Export proposals",
  "导出格式": "Export format",
- "已导出 {size}": "Exported {size}"
+ "已导出 {size}": "Exported {size}",
+ "API 密钥": "API key",
+ "填入你自己的模型 API 密钥，保存在本机私有文件中，不会写入设置文件、也不会回传界面。": "Enter your own model API key. It is saved in a private local file — never written to settings and never sent back to the interface.",
+ "已配置密钥": "API key configured",
+ "尚未配置密钥，AI 助手无法使用": "No API key configured — the AI assistant is unavailable",
+ "粘贴 API 密钥": "Paste API key",
+ "保存密钥": "Save key",
+ "API 密钥已保存": "API key saved",
+ "API 密钥已清除": "API key cleared"
 }

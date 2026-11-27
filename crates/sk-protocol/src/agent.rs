@@ -130,3 +130,23 @@ pub struct AgentExportResult {
     /// 写入的字节数。
     pub bytes: i64,
 }
+
+/// 设置 LLM API 密钥：写入后端私有文件，不进 `settings.json`、不回传前端。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AgentSetKeyParams {
+    /// 密钥明文（仅在写入请求里出现一次）。
+    pub key: String,
+}
+
+impl Validate for AgentSetKeyParams {
+    fn validate(&self) -> ValidationResult {
+        v::str_len("key", &self.key, 1, 4096)
+    }
+}
+
+/// 是否已配置密钥（只回布尔值，绝不回传密钥本身）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentHasKeyResult {
+    pub has_key: bool,
+}

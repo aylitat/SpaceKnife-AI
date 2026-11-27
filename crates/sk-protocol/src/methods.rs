@@ -282,6 +282,12 @@ methods! {
         "Cancel a running agent request.";
     AGENT_EXPORT / AgentExport = "agent.export"(AgentExportParams) -> AgentExportResult;
         "Write the agent's cleanup proposals to a CSV or JSON file the user picked.";
+    AGENT_SET_KEY / AgentSetKey = "agent.set_key"(AgentSetKeyParams) -> EmptyResult;
+        "Store the user's LLM API key in a private file (never in settings.json, never returned).";
+    AGENT_HAS_KEY / AgentHasKey = "agent.has_key"(Empty) -> AgentHasKeyResult;
+        "Whether an API key is configured (boolean only; the key itself is never returned).";
+    AGENT_CLEAR_KEY / AgentClearKey = "agent.clear_key"(Empty) -> EmptyResult;
+        "Remove the stored API key.";
     BASKET_LIST / BasketList = "basket.list"(Empty) -> BasketState;
         "The delete basket (held by the backend, W5).";
     BASKET_ADD / BasketAdd = "basket.add"(BasketAddParams) -> BasketAddResult;

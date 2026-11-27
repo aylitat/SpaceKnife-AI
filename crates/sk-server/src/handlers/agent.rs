@@ -11,9 +11,11 @@ use sk_core::agent::{self, AgentContext};
 use sk_protocol::EmptyResult;
 use sk_protocol::agent::{
     AgentAskParams, AgentAskResult, AgentCancelParams, AgentChunkEvent, AgentExportParams,
-    AgentExportResult, ProposalItem,
+    AgentExportResult, AgentHasKeyResult, AgentSetKeyParams, ProposalItem,
 };
-use sk_protocol::methods::{AgentAsk, AgentCancel, AgentChunk, AgentExport};
+use sk_protocol::methods::{
+    AgentAsk, AgentCancel, AgentChunk, AgentClearKey, AgentExport, AgentHasKey, AgentSetKey,
+};
 
 use crate::app::Server;
 use crate::rpc::{Call, Router, RpcError, RpcResult};
@@ -217,11 +219,39 @@ fn export(_call: Call, p: AgentExportParams) -> RpcResult<AgentExportResult> {
     })
 }
 
+/// 保存 API 密钥（写入放阻塞线程；密钥不回传、不进设置文档）。
+fn set_key(_call: Call, p: AgentSetKeyParams) -> RpcResult<EmptyResult> {
+    agent::credentials::write_key(&p.key)
+        .map_err(|e| RpcError::internal(format!("保存密钥失败: {e}")))?;
+    Ok(EmptyResult {})
+}
+
+/// 是否已配置密钥（只回布尔值）。
+fn has_key(_call: Call, _: sk_protocol::Empty) -> RpcResult<AgentHasKeyResult> {
+    Ok(AgentHasKeyResult {
+        has_key: agent::credentials::read_key().is_some(),
+    })
+}
+
+/// 清除密钥。
+fn clear_key(_call: Call, _: sk_protocol::Empty) -> RpcResult<EmptyResult> {
+    agent::credentials::clear_key()
+        .map_err(|e| RpcError::internal(format!("清除密钥失败: {e}")))?;
+    Ok(EmptyResult {})
+}
+
 /// 注册方法。
 pub fn install(r: &mut Router, _t: &mut TopicRegistry) {
     r.add::<AgentAsk, _, _>(|call, p| async move { ask(call, p).await });
     r.add::<AgentCancel, _, _>(|call, p| async move { cancel(call, p) });
     r.add::<AgentExport, _, _>(|call, p| async move {
         crate::compute::blocking(move || export(call, p)).await?
+    });
+    r.add::<AgentSetKey, _, _>(|call, p| async move {
+        crate::compute::blocking(move || set_key(call, p)).await?
+    });
+    r.add::<AgentHasKey, _, _>(|call, p| async move { has_key(call, p) });
+    r.add::<AgentClearKey, _, _>(|call, p| async move {
+        crate::compute::blocking(move || clear_key(call, p)).await?
     });
 }
