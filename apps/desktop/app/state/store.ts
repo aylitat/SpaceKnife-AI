@@ -182,6 +182,8 @@ export interface AppState {
   /** the delete basket, held by the backend (W5); null until it was read */
   basket: BasketState | null;
   basketOpen: boolean;
+  /** AI 助手侧栏（扫描页右侧，docs/agent-plan.md） */
+  agentOpen: boolean;
   /** the unified context menu (W5-01…24) */
   menu: MenuState | null;
   /** the latest file operation (progress, results, undo window) */
@@ -274,6 +276,7 @@ function initialState(): AppState {
     toast: null,
     basket: null,
     basketOpen: false,
+    agentOpen: false,
     menu: null,
     op: null,
     exportOpen: false,

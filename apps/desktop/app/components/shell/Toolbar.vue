@@ -37,6 +37,7 @@ const view = useApp((s) => (viewId.value ? s.views[viewId.value] : undefined));
 const paletteOpen = useApp((s) => s.paletteOpen);
 const basket = useApp(basketCount);
 const basketOpen = useApp((s) => s.basketOpen);
+const agentOpen = useApp((s) => s.agentOpen);
 const st = computed(() => view.value?.state);
 const scanTab = computed(() => tab.value.kind === "scan");
 const settingsTab = computed(() => tab.value.kind === "settings");
@@ -161,12 +162,22 @@ const fold = computed(() => collapse(level.value));
         <Kbd v-if="!fold.compact">Ctrl+K</Kbd>
       </button>
       <button
+        v-if="scanTab"
+        :class="['icon-btn agent', { on: agentOpen }]"
+        :aria-label="t('AI 助手')"
+        :aria-pressed="agentOpen"
+        :title="t('AI 助手：分析当前扫描，把内容放入删除篮')"
+        @click="set({ agentOpen: !agentOpen, basketOpen: false })"
+      >
+        <Icon name="command" />
+      </button>
+      <button
         v-if="!settingsTab && !helpTab"
         :class="['icon-btn basket', { on: basketOpen }]"
         :aria-label="t('删除篮，{n} 项', { n: basket })"
         :aria-pressed="basketOpen"
         :title="t('删除篮')"
-        @click="set({ basketOpen: !basketOpen })"
+        @click="set({ basketOpen: !basketOpen, agentOpen: false })"
       >
         <Icon name="basket" />
         <span v-if="basket > 0" class="badge-count">{{ basket > 99 ? "99+" : basket }}</span>

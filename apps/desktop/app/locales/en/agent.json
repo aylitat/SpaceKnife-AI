@@ -41,5 +41,6 @@
  "找出所有大于 1GB 的视频文件": "Find all video files larger than 1 GB",
  "把某个文件夹加入删除篮": "Add a folder to the delete basket",
  "删除篮里有什么？": "What's in the delete basket?",
- "对比两个快照，哪些文件夹增长最多？": "Compare two snapshots — which folders grew the most?"
+ "对比两个快照，哪些文件夹增长最多？": "Compare two snapshots — which folders grew the most?",
+ "AI 助手：分析当前扫描，把内容放入删除篮": "AI Assistant: analyze the current scan and stage items in the delete basket"
 }

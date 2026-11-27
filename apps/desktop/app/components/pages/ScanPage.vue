@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import AgentPage from "@/components/pages/AgentPage.vue";
 import ScanPane from "@/components/pages/ScanPane.vue";
 import BasketDrawer from "@/components/shell/BasketDrawer.vue";
 import ColumnResizer from "@/components/shell/ColumnResizer.vue";
@@ -22,6 +23,7 @@ import { set, type Tab, useApp } from "@/state/store";
 const props = defineProps<{ tab: Tab }>();
 
 const basketOpen = useApp((s) => s.basketOpen);
+const agentOpen = useApp((s) => s.agentOpen);
 const hidden = useApp((s) => s.inspectorHidden);
 const width = useApp((s) => s.inspectorWidth);
 
@@ -51,6 +53,7 @@ const running = computed(() => isRunning(scan.value));
         </div>
       </div>
       <BasketDrawer v-if="basketOpen" />
+      <AgentPage v-else-if="agentOpen" :scan-id="tab.scanId" />
       <button v-else-if="hidden" class="inspector-open icon-btn" :aria-label="t('显示侧栏')" :title="t('显示侧栏')" @click="set({ inspectorHidden: false })">
         <Icon name="sidebar" />
       </button>
@@ -76,6 +79,7 @@ const running = computed(() => isRunning(scan.value));
         />
       </div>
       <BasketDrawer v-if="basketOpen" />
+      <AgentPage v-else-if="agentOpen" :scan-id="tab.scanId" />
       <button v-else-if="hidden" class="inspector-open icon-btn" :aria-label="t('显示侧栏')" :title="t('显示侧栏')" @click="set({ inspectorHidden: false })">
         <Icon name="sidebar" />
       </button>

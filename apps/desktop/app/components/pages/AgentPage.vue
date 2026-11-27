@@ -9,10 +9,13 @@ import { openSettingsTab } from "@/state/actions";
 import { agent } from "@/state/agent";
 import { activeTab, toast, useApp } from "@/state/store";
 
+// 侧栏使用时由扫描页传入 scanId；独立标签页时回退到当前活动标签。
+const props = defineProps<{ scanId?: string }>();
 const tab = useApp((s) => activeTab(s));
 const input = ref("");
-const scanId = computed(() => tab.value?.scanId);
+const scanId = computed(() => props.scanId ?? tab.value?.scanId);
 const exportFormat = ref("html");
+const inSidebar = computed(() => props.scanId !== undefined);
 
 /** 示例问法，点击直接填入并发送。 */
 const examples = computed(() => [
@@ -63,7 +66,7 @@ function tone(confidence: string): string {
 </script>
 
 <template>
-  <div class="agent-page">
+  <div :class="['agent-page', { sidebar: inSidebar }]">
     <header class="agent-head">
       <div>
         <h1>{{ t("AI 助手") }}</h1>
@@ -152,6 +155,8 @@ function tone(confidence: string): string {
 
 <style scoped>
 .agent-page { display: flex; flex-direction: column; height: 100%; gap: 12px; padding: 16px 20px; overflow: auto; }
+.agent-page.sidebar { padding: 10px 12px; gap: 10px; }
+.agent-page.sidebar .agent-head h1 { font-size: 15px; }
 .agent-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .agent-head h1 { font-size: 18px; margin: 0 0 6px; color: var(--sk-color-text-primary); }
 .notice { color: var(--sk-color-text-secondary); font-size: var(--sk-font-size-small); margin: 0; }

@@ -1,7 +1,7 @@
 # Agent 操作层方案：让 AI 基于扫描结果提出预删除方案
 
 > 状态：节点 1–4 与节点 6（6.1–6.4）全部完成；每个节点均已 commit。节点 1–4 已由用户确认编译运行正常，节点 6 待用户跑 `cargo check` 验证。
-> 补充修复：密钥此前只存私有文件、前端无输入入口（AI 助手无 key 不可用）；已加 `agent.set_key`/`has_key`/`clear_key` 协议方法与设置页 `AgentKey.vue` 密码输入框，密钥仍不回传。
+> 补充修复：① 密钥此前只存私有文件、前端无输入入口（AI 助手无 key 不可用）；已加 `agent.set_key`/`has_key`/`clear_key` 协议方法与设置页 `AgentKey.vue` 密码输入框，密钥仍不回传。② 独立 AI 助手标签拿不到 `scanId`（问"删除篮里有什么"答非所问、状态栏显示"尚未扫描"）；已将 AI 助手迁入**扫描页右侧边栏**（工具栏 AI 按钮切换，与删除篮互斥），`AgentPage` 接受 `scanId` prop 用当前扫描；独立标签暂留。
 > 关联文档：[protocol.md](protocol.md)、[insights.md](insights.md)、[manage.md](manage.md)、[filter-syntax.md](filter-syntax.md)、[settings 相关](../crates/sk-core/src/settings/registry.rs)
 
 ## 0. 铁律（开发前必读）
