@@ -1,5 +1,6 @@
 //! Method handlers, one module per area (Python `server/*_handlers.py`).
 
+pub mod agent;
 pub mod classes;
 pub mod compare;
 pub mod export;
@@ -24,6 +25,7 @@ pub fn install(r: &mut Router, t: &mut TopicRegistry) {
     filter::install(r, t);
     view::install(r, t);
     settings::install(r, t);
+    agent::install(r, t);
     palette::install(r, t);
     compare::install(r, t);
     classes::install(r, t);

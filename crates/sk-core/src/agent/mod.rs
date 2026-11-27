@@ -3,6 +3,8 @@
 //! 本模块只依赖 `sk_store` / `sk_core`，不依赖协议与网络。权限边界在执行器里：
 //! 工具注册表只有 8 个工具，其中唯一的写操作是 `basket_add`，删除执行类方法根本不注册。
 
+pub mod credentials;
+pub mod llm;
 pub mod ops;
 pub mod tools;
 
@@ -132,6 +134,20 @@ impl AgentContext {
         });
         self.scans.write().insert(id, handle);
         Ok(info)
+    }
+
+    /// 把一个已有的 `Store`（来自服务端的扫描）挂到上下文里，供工具层查询。
+    pub fn attach_scan(&self, id: &str, store: Store, roots: Vec<String>) -> Arc<ScanHandle> {
+        let handle = Arc::new(ScanHandle {
+            id: id.to_owned(),
+            store,
+            source: PathBuf::new(),
+            created_at: 0,
+            roots,
+            index: Mutex::new(PathIndex::new()),
+        });
+        self.scans.write().insert(id.to_owned(), handle.clone());
+        handle
     }
 
     /// 取一个已打开的扫描句柄。

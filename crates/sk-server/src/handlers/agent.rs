@@ -1,0 +1,205 @@
+//! `agent.ask` / `agent.cancel`：调用用户自己的 LLM，工具调用走白名单执行器（docs/agent-plan.md §6）。
+//!
+//! 权限：只有 `basket_add` 是写工具；`basket.execute` 等删除操作从未注册，模型幻觉出来也会被拦截。
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use sk_core::agent::{self, AgentContext};
+use sk_protocol::EmptyResult;
+use sk_protocol::agent::{
+    AgentAskParams, AgentAskResult, AgentCancelParams, AgentChunkEvent, ProposalItem,
+};
+use sk_protocol::methods::{AgentAsk, AgentCancel, AgentChunk};
+
+use crate::app::Server;
+use crate::rpc::{Call, Router, RpcError, RpcResult};
+use crate::topics::TopicRegistry;
+
+/// 最多工具轮次，防止模型无限循环。
+const MAX_ROUNDS: usize = 8;
+
+/// 系统提示词：明确 AI 的权限边界。
+const SYSTEM_PROMPT: &str = "你是 SpaceKnife 的磁盘清理助手。只能使用提供的工具查询扫描结果并解释理由。\
+唯一允许的写操作是 basket_add（把内容放入删除篮暂存）。绝对不要尝试删除文件、清空删除篮或移除篮中内容；\
+没有相关工具，也不要声称已经删除。回答用简体中文，给出路径、大小、类别与来自 insights 的理由。\
+cleanup=safe 表示可安全清理；tool/review/keep 只解释理由、不要入篮。command 字段只展示给用户，不要执行。";
+
+/// request_id → 取消通知的发送端。
+static CANCELS: Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>> =
+    Mutex::new(HashMap::new());
+
+/// 把 `inspect_node` 的结果转成提案；其它工具结果忽略。
+fn collect(result: &Value, proposals: &mut Vec<ProposalItem>) {
+    if result.get("class_id").is_none() {
+        return;
+    }
+    let path = result["path"].as_str().unwrap_or("");
+    if proposals.iter().any(|p| p.path == path) {
+        return;
+    }
+    let insight = result.get("insight").and_then(Value::as_object);
+    let field = |k: &str| -> String {
+        insight
+            .and_then(|i| i.get(k))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    let cleanup = field("cleanup");
+    let confidence = match cleanup.as_str() {
+        "safe" => "高",
+        "tool" => "中",
+        _ => "不建议",
+    }
+    .to_owned();
+    proposals.push(ProposalItem {
+        path: path.to_owned(),
+        name: result["name"].as_str().unwrap_or("").to_owned(),
+        size: result["size"].as_i64().unwrap_or(0),
+        alloc: result["alloc"].as_i64().unwrap_or(0),
+        class_id: result["class_id"].as_str().unwrap_or("other").to_owned(),
+        class_name: result["class_name"].as_str().unwrap_or("").to_owned(),
+        tag: result.get("tag").and_then(Value::as_str).map(str::to_owned),
+        reason: field("reason"),
+        note: field("note"),
+        cleanup,
+        command: field("command"),
+        confidence,
+        staged: false,
+        refuse_reason: None,
+    });
+}
+
+/// 在一轮里执行工具调用，并把结果回填给模型。
+fn run_agent(
+    server: Arc<Server>,
+    ctx: AgentContext,
+    endpoint: String,
+    key: String,
+    model: String,
+    question: String,
+    request_id: String,
+    mut cancel: tokio::sync::oneshot::Receiver<()>,
+) -> RpcResult<AgentAskResult> {
+    let mut messages = vec![
+        json!({"role": "system", "content": SYSTEM_PROMPT}),
+        json!({"role": "user", "content": question}),
+    ];
+    let tools = agent::schemas();
+    let mut proposals: Vec<ProposalItem> = Vec::new();
+    let mut text = String::new();
+
+    for _ in 0..MAX_ROUNDS {
+        if cancel.try_recv().is_ok() {
+            return Err(RpcError::cancelled());
+        }
+        let turn = agent::llm::turn(&endpoint, &key, &model, &messages, &tools)
+            .map_err(|e| RpcError::internal(format!("LLM: {e}")))?;
+        text = turn.text.clone();
+        if !text.is_empty() {
+            server.broadcast::<AgentChunk>(
+                &AgentChunkEvent {
+                    request_id: request_id.clone(),
+                    text: text.clone(),
+                    done: false,
+                },
+                None,
+            );
+        }
+        if turn.calls.is_empty() {
+            break;
+        }
+        if !turn.raw_calls.is_null() {
+            messages.push(json!({
+                "role": "assistant", "content": turn.text, "tool_calls": turn.raw_calls
+            }));
+        }
+        for call_tool in turn.calls {
+            let result = match agent::Tool::parse(&call_tool.name) {
+                Some(tool) => agent::dispatch(&ctx, tool, &call_tool.arguments)
+                    .unwrap_or_else(|e| json!({"error": e.to_string()})),
+                None => json!({"error": format!("unknown tool: {}", call_tool.name)}),
+            };
+            collect(&result, &mut proposals);
+            messages.push(json!({
+                "role": "tool", "tool_call_id": call_tool.id, "content": result.to_string()
+            }));
+        }
+    }
+
+    server.broadcast::<AgentChunk>(
+        &AgentChunkEvent {
+            request_id: request_id.clone(),
+            text: text.clone(),
+            done: true,
+        },
+        None,
+    );
+    for p in &mut proposals {
+        p.staged = ctx.basket().contains(&p.path).is_some();
+    }
+    let staged = proposals.iter().filter(|p| p.staged).count() as i64;
+    let freeable: i64 = ctx.basket().freeable().values().sum();
+    Ok(AgentAskResult {
+        text,
+        proposals,
+        staged,
+        freeable,
+    })
+}
+
+/// 处理一次提问。
+async fn ask(call: Call, p: AgentAskParams) -> RpcResult<AgentAskResult> {
+    let st = call.server.settings.clone();
+    if !st.get_bool("agent.enabled") {
+        return Err(RpcError::invalid_request("AI 助手未启用"));
+    }
+    let endpoint = st.get_str("agent.endpoint");
+    let model = st.get_str("agent.model");
+    let key = agent::credentials::read_key()
+        .ok_or_else(|| RpcError::invalid_request("未填写 API 密钥"))?;
+    agent::llm::check_endpoint(&endpoint).map_err(|e| RpcError::invalid_params(e.to_string()))?;
+
+    let request_id = format!("{:?}", call.id);
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    CANCELS.lock().insert(request_id.clone(), tx);
+
+    let ctx = AgentContext::with_basket(call.server.ops.basket.clone());
+    if let Some(id) = &p.scan_id
+        && let Some(handle) = call.server.scans.lookup(id)
+    {
+        ctx.attach_scan(id, handle.store.clone(), Vec::new());
+    }
+    let mut question = p.text;
+    if let Some(node) = p.node {
+        question.push_str(&format!("\n（当前选中节点 id: {node}）"));
+    }
+
+    let server = call.server.clone();
+    let request_key = request_id.clone();
+    let result = crate::compute::blocking(move || {
+        run_agent(
+            server, ctx, endpoint, key, model, question, request_id, rx,
+        )
+    })
+    .await;
+    CANCELS.lock().remove(&request_key);
+    result?
+}
+
+/// 取消一次提问。
+fn cancel(_call: Call, p: AgentCancelParams) -> RpcResult<EmptyResult> {
+    if let Some((_, tx)) = CANCELS.lock().remove_entry(&p.request_id) {
+        let _ = tx.send(());
+    }
+    Ok(EmptyResult {})
+}
+
+/// 注册方法。
+pub fn install(r: &mut Router, _t: &mut TopicRegistry) {
+    r.add::<AgentAsk, _, _>(|call, p| async move { ask(call, p).await });
+    r.add::<AgentCancel, _, _>(|call, p| async move { cancel(call, p) });
+}

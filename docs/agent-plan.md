@@ -123,7 +123,13 @@
   - 密钥 `agent.api_key` **故意不进 registry**：它不能按明文落进 `settings.json`，留待节点 3 用私有文件存取。
   - `agent.permission` 目前只有一个可选项 `basket-add-only`，作为不可绕过的固定值展示，不给 AI 提权入口。
   - 待用户执行（生成物未在本次改动中重跑）：`cargo run -p sk-protocol --bin gen-ts` 与 `cargo run -p sk-protocol --bin gen-ts -- --schema <文件>`，再把生成的 TS 同步到 `apps/desktop/app/protocol/generated.ts`；验证 `cargo check -p sk-protocol -p sk-core`。
-- [ ] **节点 3**：后端 handler 与 LLM 调用 —— `crates/sk-server/src/handlers/agent.rs` 工具循环、`crates/sk-core/src/agent/llm.rs`（ureq POST + tools，先非流式）、私有 `agent.json` 密钥存取、`agent.ask`/`agent.cancel` 注册。
+- [x] **节点 3**：后端 handler 与 LLM 调用 —— `crates/sk-server/src/handlers/agent.rs` 工具循环、`crates/sk-core/src/agent/llm.rs`（ureq POST + tools，先非流式）、私有 `agent.json` 密钥存取、`agent.ask`/`agent.cancel` 注册。
+
+  - 已落地：`sk-core/src/agent/credentials.rs`（`config_dir()/agent.json`，Unix 0600 临时文件 + 原子重命名，不进 `settings.json`）、`sk-core/src/agent/llm.rs`（OpenAI 兼容 `/chat/completions`，ureq 3 POST + tools，`check_endpoint` 只允许 http(s)）、`sk-server/src/handlers/agent.rs`（最多 8 轮工具循环，收集 `inspect_node` 结果为 `ProposalItem`，`agent.chunk` 广播，`agent.cancel` 用 oneshot 中断）、`handlers/mod.rs` 注册。
+  - 权限三重保障：系统提示词声明「只能入篮」；`Tool::parse` 只认 8 个工具；服务端从未注册 `basket.execute`，`agent.*` handler 也拿不到删除执行入口。入篮仍由 `Basket::add` 的保护路径兜底。
+  - 当前为非流式：LLM 一次性返回，最终文本经 `agent.chunk` 分次推给前端（`done=true` 收尾）；SSE 留到节点 6。
+  - 已知边界（后续节点补）：① Windows 上密钥文件未设私有 DACL（仅 Unix 0600），可在打包阶段补；② 提案的 `staged` 通过 `Basket::contains(path)` 回填；③ 未传 `scan_id` 时 AI 只能用 `list_snapshots`/`open_scan` 自行打开快照。
+  - 验证方式（由用户执行）：`cargo check -p sk-core -p sk-server`。
 - [ ] **节点 4**：应用内 Agent 面板 —— `TabKind`/`actions`/`TitleBar`/`AppShell`/`state/agent.ts`/`AgentPage.vue`、设置页与专用组件、i18n 词条。
 - [ ] **节点 5**：MCP stdio 入口 —— `crates/sk-server/src/cli/mcp/transport.rs` + `tools.rs`，映射同一工具注册表，权限同面板。
 - [ ] **节点 6（Phase 2）**：SSE 流式、提案导出报告、`basket_view`、基于 W6 快照对比的「增长项」提案。
