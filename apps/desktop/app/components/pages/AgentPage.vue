@@ -7,15 +7,16 @@ import Icon from "@/components/ui/Icon.vue";
 import { fmtSize } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { RpcError } from "@/protocol/rpc";
-import { openSettingsTab } from "@/state/actions";
+import { openSettingsTab, viewCall } from "@/state/actions";
 import { agent, type AgentProposal } from "@/state/agent";
 import { activeTab, set, toast, useApp } from "@/state/store";
 
-// 侧栏使用时由扫描页传入 scanId；独立标签页时回退到当前活动标签。
-const props = defineProps<{ scanId?: string }>();
+// 侧栏使用时由扫描页传入 scanId 和 viewId（当前聚焦的视图，用于「定位」）；独立标签页时回退到当前活动标签。
+const props = defineProps<{ scanId?: string; viewId?: string }>();
 const tab = useApp((s) => activeTab(s));
 const input = ref("");
 const scanId = computed(() => props.scanId ?? tab.value?.scanId);
+const viewId = computed(() => props.viewId ?? tab.value?.viewIds[0]);
 const exportFormat = ref("html");
 const inSidebar = computed(() => props.scanId !== undefined);
 const body = ref<HTMLElement | null>(null);
@@ -46,6 +47,16 @@ watch(() => [agent.messages.value.length, agent.streaming.value, agent.currentId
 function askExample(text: string): void {
   input.value = text;
   send();
+}
+
+/** 在树图中定位一张卡片对应的节点（与「匹配结果」侧栏的单击定位一致）。 */
+async function locate(p: AgentProposal): Promise<void> {
+  if (!viewId.value || p.node == null) return;
+  try {
+    await viewCall(viewId.value, "view.reveal", { key: p.node });
+  } catch (err) {
+    toast(err instanceof RpcError ? err.message : String(err));
+  }
 }
 
 /** 把一组卡片手动放入删除篮。 */
@@ -190,6 +201,9 @@ function tone(confidence: string): string {
               <div class="meta">
                 <span class="size">{{ fmtSize(p.alloc, true) }}</span>
                 <span :class="['tone', tone(p.confidence)]">{{ p.confidence }}</span>
+                <button class="icon-btn small locate" :disabled="!viewId || p.node == null" :aria-label="t('在树图中定位')" :title="t('在树图中定位')" @click="locate(p)">
+                  <Icon name="reveal" :size="13" />
+                </button>
                 <span v-if="p.staged" class="staged">{{ t("已入篮") }}</span>
                 <button v-else class="ghost tiny add" :disabled="!scanId || p.node == null" @click="stage([p])">{{ t("加入删除篮") }}</button>
               </div>

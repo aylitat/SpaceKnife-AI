@@ -55,7 +55,7 @@ const running = computed(() => isRunning(scan.value));
       <BasketDrawer v-if="basketOpen" />
       <template v-else-if="agentOpen">
         <ColumnResizer />
-        <AgentPage :scan-id="tab.scanId ?? ''" />
+        <AgentPage :scan-id="tab.scanId ?? ''" :view-id="tab.compare.viewId ?? undefined" />
       </template>
       <button v-else-if="hidden" class="inspector-open icon-btn" :aria-label="t('显示侧栏')" :title="t('显示侧栏')" @click="set({ inspectorHidden: false })">
         <Icon name="sidebar" />
@@ -84,7 +84,7 @@ const running = computed(() => isRunning(scan.value));
       <BasketDrawer v-if="basketOpen" />
       <template v-else-if="agentOpen">
         <ColumnResizer />
-        <AgentPage :scan-id="tab.scanId ?? ''" />
+        <AgentPage :scan-id="tab.scanId ?? ''" :view-id="focused" />
       </template>
       <button v-else-if="hidden" class="inspector-open icon-btn" :aria-label="t('显示侧栏')" :title="t('显示侧栏')" @click="set({ inspectorHidden: false })">
         <Icon name="sidebar" />
