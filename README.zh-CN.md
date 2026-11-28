@@ -135,6 +135,16 @@ macOS 版还没有经过苹果公证，第一次打开会被系统拦下，需�
 - 设计 token 与图标：[design/README.md](design/README.md)
 - 打包与发布（安装包、便携版、Tauri 与 Electron 两个外壳、更新）：[docs/packaging.md](docs/packaging.md)
 
+## 本地构建（Tauri 安装包 + 便携包）：
+```BASH
+cd apps/desktop
+pnpm install --frozen-lockfile
+pnpm bundle              # tauri build，Windows 出 NSIS 安装包，带路径重映射
+pnpm bundle:portable     # 在 bundle 之后，打便携 zip
+
+```
+
+
 ## 开发环境
 
 需要 [rustup](https://rustup.rs/)（第一次在仓库里运行 cargo 时，它会装上 `rust-toolchain.toml` 固定的 Rust 版本，edition 2024；CI 用的是同一个）、Node.js 24 和 pnpm 10。Linux 上 Tauri 还需要系统 WebView 和几个库：
