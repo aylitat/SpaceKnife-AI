@@ -497,9 +497,16 @@ fn precheck(
     }
     if check_locks && !alive.is_empty() {
         let _phase = probe::phase("precheck.locks");
-        let asked: Vec<String> = alive.iter().map(|&i| paths[i].clone()).collect();
-        let lockers = find_lockers(&asked);
-        skipped.extend(locked_results(paths, alive, &lockers));
+        // A folder is not itself locked just because something inside it is held open: tree
+        // deletion skips the held children and removes the rest. Skipping the whole folder here
+        // would leave a busy temp folder completely untouched instead of cleaning what is free.
+        // Leave folders out of the query too, so their files do not use up the detection budget.
+        let alive: Vec<usize> = alive.into_iter().filter(|&i| !os[i].is_dir()).collect();
+        if !alive.is_empty() {
+            let asked: Vec<String> = alive.iter().map(|&i| paths[i].clone()).collect();
+            let lockers = find_lockers(&asked);
+            skipped.extend(locked_results(paths, alive, &lockers));
+        }
     }
     skipped
 }

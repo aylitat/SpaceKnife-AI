@@ -5,6 +5,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 
 import Icon from "@/components/ui/Icon.vue";
+import type { BasketItem } from "@/protocol/generated";
 import {
   BASKET_SORTS,
   type BasketSort,
@@ -23,13 +24,15 @@ import {
 import { fmtInt, fmtSize, plural, sizeParts } from "@/lib/format";
 import { inBrowser, serverName } from "@/lib/host";
 import { byLang, t } from "@/lib/i18n";
-import { basketClear, basketExecute, basketRemove } from "@/state/actions";
+import { type BasketLockMode, basketClear, basketExecute, basketRemove } from "@/state/actions";
 import { set, toast, useApp } from "@/state/store";
 
 const basket = useApp((s) => s.basket);
 const busy = useApp((s) => !!s.op && (s.op.phase === "running" || s.op.phase === "waiting"));
 const sort = ref<BasketSort>("size");
 const confirm = ref(false);
+// how to treat items held open by another program when executing (the default skips them)
+const lockMode = ref<BasketLockMode>("skip");
 // what the confirmation dialog asks about: the basket as it was when it opened (another session
 // can add to the shared basket meanwhile; that is not part of what the user confirms)
 const confirmed = ref<Confirmed>([]);
@@ -85,12 +88,18 @@ async function deleteNow(): Promise<void> {
   const sent = confirmation(confirmed.value, now);
   confirm.value = false;
   // the backend checks the same (the change may not have reached this window yet)
-  if ((await basketExecute("delete", sent)) === "changed") askAgain();
+  if ((await basketExecute("delete", sent, lockMode.value)) === "changed") askAgain();
 }
 
 // what the drawer shows when the button is clicked
 async function trashNow(): Promise<void> {
-  if ((await basketExecute("trash", confirmedOf(items.value).slice())) === "changed") toast(t("删除篮刚刚有了变化，请看一眼再执行"));
+  if ((await basketExecute("trash", confirmedOf(items.value).slice(), lockMode.value)) === "changed") toast(t("删除篮刚刚有了变化，请看一眼再执行"));
+}
+
+/** Show where a basket item lies (Explorer / Finder / …), so it can be checked before deleting. */
+function revealItem(it: BasketItem): void {
+  if (it.status === "missing") return;
+  window.sk.shell.showItemInFolder(it.path);
 }
 </script>
 
@@ -152,6 +161,15 @@ async function trashNow(): Promise<void> {
             <span class="mono">{{ fmtSize(it.alloc) }}</span>
             <span class="muted small">{{ Math.round((total ? it.alloc / total : 0) * 100) }}%</span>
           </span>
+          <button
+            class="icon-btn small"
+            :title="it.status === 'missing' ? it.note || statusText(it.status) : t('打开文件所在目录')"
+            :aria-label="t('打开文件所在目录：{name}', { name: it.name })"
+            :disabled="it.status === 'missing'"
+            @click="revealItem(it)"
+          >
+            <Icon name="reveal" :size="14" />
+          </button>
           <button class="icon-btn small" :title="t('从删除篮移除')" :aria-label="t('从删除篮移除 {name}', { name: it.name })" @click="basketRemove([it.id])">
             <Icon name="close" :size="14" />
           </button>
@@ -176,9 +194,21 @@ async function trashNow(): Promise<void> {
       <div>{{ t("这些文件在 {host} 上：移到回收站和永久删除都作用于那台电脑，撤销的 5 秒也照常", { host: serverName() }) }}</div>
     </div>
     <div class="bk-actions">
+      <div class="bk-lockrow">
+        <label for="bk-lock">{{ t("遇到占用") }}</label>
+        <select id="bk-lock" v-model="lockMode" class="bk-locksel">
+          <option value="skip">{{ t("跳过占用项") }}</option>
+          <option value="force">{{ t("强制尝试删除") }}</option>
+        </select>
+      </div>
       <div v-if="blocked.length > 0" class="bk-estimate warn-text">
         <Icon name="warning" :size="14" />
-        {{ plural(blocked.length, t("{n} 项现在不能删除，执行时会跳过", { n: fmtInt(blocked.length) }), "1 item can't be deleted now and will be skipped.") }}
+        <template v-if="lockMode === 'force'">
+          {{ plural(blocked.length, t("{n} 项被占用，将忽略占用尝试删除", { n: fmtInt(blocked.length) }), "1 item is in use and will be tried anyway.") }}
+        </template>
+        <template v-else>
+          {{ plural(blocked.length, t("{n} 项被占用，会跳过这些项并清理其余内容", { n: fmtInt(blocked.length) }), "1 item is in use; it will be skipped and the rest cleaned.") }}
+        </template>
       </div>
       <div class="bk-buttons">
         <button class="primary flex" :disabled="!items.length || busy" @click="trashNow()"><Icon name="basket" :size="14" /> {{ t("移到回收站") }}</button>

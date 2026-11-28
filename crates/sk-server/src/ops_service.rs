@@ -26,7 +26,7 @@ use sk_protocol::ErrorCode;
 use sk_protocol::methods::{BasketChanged, OpsProgress};
 use sk_protocol::ops::{
     BasketAddParams, BasketAddResult, BasketEvent, BasketExecuteParams, BasketState, BasketVolume,
-    OpCode, OpMode, OpPhase, OpProgressEvent, OpTask, PathForms, Refusal,
+    LockMode, OpCode, OpMode, OpPhase, OpProgressEvent, OpTask, PathForms, Refusal,
 };
 use sk_store::{NodeId, Store};
 
@@ -100,6 +100,8 @@ struct RunState {
 pub struct OpRun {
     pub id: String,
     pub mode: OpMode,
+    /// how to treat items held open by another program: skip them, or try them anyway
+    locked: LockMode,
     session: Weak<Session>,
     pub total: i64,
     /// what is executed, in order (results come back in this order)
@@ -700,6 +702,7 @@ impl OpsService {
         let run = Arc::new(OpRun {
             id: format!("op-{}", self.ids.fetch_add(1, Ordering::SeqCst)),
             mode: p.mode,
+            locked: p.locked,
             session: Arc::downgrade(session),
             total: targets.len() as i64,
             paths: targets.iter().map(|t| t.os_path.clone()).collect(),
@@ -808,6 +811,9 @@ impl OpsService {
                 longest: (r.mode == OpMode::Trash).then_some(&r.longest),
                 bytes: (r.mode == OpMode::Trash).then_some(&r.bytes),
                 roots: Some(&r.roots),
+                // "force" ignores lock detection and attempts every item; "skip" leaves held
+                // items alone (a folder's held children are skipped by the tree deletion itself)
+                check_locks: r.locked != LockMode::Force,
                 ..OpOptions::default()
             };
             if r.mode == OpMode::Trash {

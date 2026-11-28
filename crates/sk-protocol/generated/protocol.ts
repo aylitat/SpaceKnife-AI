@@ -4,7 +4,7 @@
 export const PROTOCOL_VERSION = "1.1";
 export const SUBPROTOCOL = "spaceknife.v1";
 export const WS_PATH = "/v1";
-export const SCHEMA_HASH = "8d474495f35a20bf";
+export const SCHEMA_HASH = "efc8b0d6581d4f3f";
 
 export interface AgeCond {
   end: number;
@@ -81,6 +81,8 @@ export interface BasketExecuteParams {
   confirm?: BasketConfirm[] | null;
   /** None: every item */
   ids?: string[] | null;
+  /** Skip items held open by another program (default), or ignore the lock check and try them all. */
+  locked?: "skip" | "force";
   mode: "trash" | "delete";
 }
 

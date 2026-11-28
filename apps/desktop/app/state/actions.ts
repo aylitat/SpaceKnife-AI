@@ -348,14 +348,20 @@ export async function basketClear(): Promise<void> {
 /** BASKET_CHANGED: a confirmed item changed since; nothing ran. */
 const BASKET_CHANGED = -32014;
 
+/** How to treat items held open by another program when the basket runs. */
+export type BasketLockMode = "skip" | "force";
+
 /** Run the items the user saw and confirmed (`confirm`, each as it was shown; the basket is
  *  shared by every session): into the recycle bin, or deleted for good after the undo window
- *  (W5-41…47). "changed": one of them changed since and nothing ran (the backend checks it too;
+ *  (W5-41…47). `locked`: skip items held open (default) or ignore the lock check and try them
+ *  all. "changed": one of them changed since and nothing ran (the backend checks it too;
  *  the caller asks again, with the basket the answer carried, now in the store); "failed": told
  *  in a toast. */
-export async function basketExecute(mode: "trash" | "delete", confirm: BasketConfirm[]): Promise<"started" | "changed" | "failed"> {
+export async function basketExecute(mode: "trash" | "delete", confirm: BasketConfirm[], locked: BasketLockMode = "skip"): Promise<"started" | "changed" | "failed"> {
   try {
-    const params = negotiated(BASKET_CONFIRM) ? { mode, confirm } : { mode, ids: confirm.map((c) => c.id) };
+    const base = negotiated(BASKET_CONFIRM) ? { mode, confirm } : { mode, ids: confirm.map((c) => c.id) };
+    // old servers have no `locked` field (deny_unknown_fields): omit the default so they still work
+    const params = locked === "skip" ? base : { ...base, locked };
     const task = await call("basket.execute", params);
     // an ops.progress event may already be here: it wins
     set((s) =>

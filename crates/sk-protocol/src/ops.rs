@@ -39,6 +39,22 @@ impl Default for OpMode {
     }
 }
 
+/// What to do when an item is held open by another program when the basket is executed.
+str_enum! {
+    pub enum LockMode {
+        /// Skip items held open (and the held children inside a folder); clean the rest.
+        Skip = "skip",
+        /// Ignore lock detection and try to delete every item anyway.
+        Force = "force",
+    }
+}
+
+impl Default for LockMode {
+    fn default() -> Self {
+        LockMode::Skip
+    }
+}
+
 str_enum! {
     pub enum OpCode {
         Ok = "ok",
@@ -226,6 +242,9 @@ pub struct BasketExecuteParams {
     /// (basket-confirm.v1)
     #[serde(default)]
     pub confirm: Option<Vec<BasketConfirm>>,
+    /// Skip items held open by another program (default), or ignore the lock check and try them all.
+    #[serde(default)]
+    pub locked: LockMode,
 }
 
 impl Validate for BasketExecuteParams {

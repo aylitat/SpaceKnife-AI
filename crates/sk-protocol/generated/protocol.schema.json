@@ -316,6 +316,15 @@
             "null"
           ]
         },
+        "locked": {
+          "default": "skip",
+          "description": "Skip items held open by another program (default), or ignore the lock check and try them all.",
+          "enum": [
+            "skip",
+            "force"
+          ],
+          "type": "string"
+        },
         "mode": {
           "enum": [
             "trash",

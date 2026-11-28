@@ -21,7 +21,6 @@
  "{n} 项": "{n} items",
  "{n} 项将被永久删除": "{n} items will be deleted permanently",
  "{n} 项没有删除：{reason}": "{n} items were not deleted: {reason}",
- "{n} 项现在不能删除，执行时会跳过": "{n} items can't be deleted now and will be skipped.",
  "{s} 秒": "{s} s",
  "{time} 快照": "Snapshot {time}",
  "{volumes}。这些项只能永久删除": "{volumes}. These items can only be deleted permanently.",
@@ -51,6 +50,8 @@
  "删除篮": "Delete basket",
  "前 {n} 项": "Top {n}",
  "加入删除篮": "Add to delete basket",
+ "打开文件所在目录": "Open file location",
+ "打开文件所在目录：{name}": "Open file location: {name}",
  "加标签": "Add tag",
  "原样": "As is",
  "双击放大 · 右键更多": "Double-click to zoom in · right-click for more",
@@ -193,5 +194,10 @@
  "（{size}）": " ({size})",
  "，{n} 项失败（见日志）": ", {n} failed (see log)",
  "，{n} 项未移动（见日志）": ", {n} not moved (see log)",
- "，释放 {size}": ", {size} freed"
+ "，释放 {size}": ", {size} freed",
+ "遇到占用": "When in use",
+ "跳过占用项": "Skip items in use",
+ "强制尝试删除": "Force attempt",
+ "{n} 项被占用，将忽略占用尝试删除": "{n} items are in use; will try to delete them anyway.",
+ "{n} 项被占用，会跳过这些项并清理其余内容": "{n} items are in use; they will be skipped and the rest cleaned."
 }
